@@ -1,0 +1,12 @@
+Apunte: Leer JSON sencillo (en JavaScript)	profesor
+Leer JSON: usa una sola posicion i compartida y una funcion interna v() que lee un valor y avanza i. Salta los espacios antes de cada cosa. Objetos y listas llaman otra vez a v().
+Ejemplo resuelto:
+```javascript
+function leerJSON(s){var i=0;function w(){while(/\s/.test(s[i]))i++;}function v(){w();var c=s[i];if(c==='{'){i++;var o={};w();if(s[i]==='}'){i++;return o;}while(1){w();var k=v();w();i++;o[k]=v();w();if(s[i++]==='}')return o;}}if(c==='['){i++;var a=[];w();if(s[i]===']'){i++;return a;}while(1){a.push(v());w();if(s[i++]===']')return a;}}if(c==='"'){var j=s.indexOf('"',i+1);var t=s.slice(i+1,j);i=j+1;return t;}if(s.startsWith('true',i)){i+=4;return true;}if(s.startsWith('false',i)){i+=5;return false;}if(s.startsWith('null',i)){i+=4;return null;}var m=/^-?\d+(\.\d+)?/.exec(s.slice(i));i+=m[0].length;return parseFloat(m[0]);}return v();}
+```
+Apunte: Cambiar de base (en JavaScript)	profesor
+Cambiar de base: el texto puede venir en mayusculas ("ZZ"). Si restas el codigo de "a" a una "Z" sale un valor negativo. Pasa primero el texto a minusculas con toLowerCase().
+Ejemplo resuelto:
+```javascript
+function cambiarBase(t,d,h){var c="0123456789abcdefghijklmnopqrstuvwxyz",v=0;t.toLowerCase().split("").forEach(function(x){v=v*d+c.indexOf(x)});if(!v)return "0";var r="";while(v){r=c[v%h]+r;v=Math.floor(v/h)}return r}
+```

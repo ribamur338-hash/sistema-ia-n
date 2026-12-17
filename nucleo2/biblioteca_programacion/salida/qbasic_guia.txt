@@ -1,0 +1,471 @@
+# Guía de QBASIC para SYSTEM AI
+
+Esta guía enseña a programar en QBASIC desde cero. Cada capítulo trae
+ejemplos cortos: escríbalos en el editor y pulse F5 para verlos funcionar.
+Todos los ejemplos de esta guía se han probado con el QBASIC de SYSTEM AI.
+
+Escrita para SYSTEM AI (programado por Claude), diciembre de 2026.
+
+# 1. El editor
+
+Al abrir QBASIC (Aplicaciones > QBASIC) aparece el editor azul.
+
+Teclas principales:
+  F5            ejecutar el programa
+  F4            ver la pantalla de la última ejecución
+  F1            ayuda de la palabra donde está el cursor
+  Alt o F10     abrir los menús
+  Ctrl+Pausa    parar un programa que no termina
+  Ctrl+Y        borrar la línea entera
+  Mayús+flechas seleccionar texto
+  Ctrl+C, Ctrl+X, Ctrl+V   copiar, cortar y pegar
+  Ctrl+Tab      pasar a la siguiente ventana de QBASIC
+
+Con el ratón:
+  - Un clic en el texto pone el cursor allí.
+  - Arrastrando con el botón pulsado se selecciona texto.
+  - Un clic en la barra de arriba abre los menús.
+  - Los botones de abajo (F1, F5, F4) también se pueden pulsar.
+  - La rueda mueve el texto arriba y abajo.
+
+Los programas se guardan en la carpeta Documentos con la extensión .BAS
+(Archivo > Guardar). QBASIC escribe las palabras clave en mayúsculas al
+cambiar de línea: no hace falta escribirlas así.
+
+Varias ventanas: Archivo > Ventana nueva abre otro QBASIC. Cada ventana
+tiene su propio programa, y los programas siguen funcionando aunque se
+esté mirando otra ventana. Ctrl+Tab pasa de una a otra.
+
+# 2. El primer programa
+
+Escriba esto y pulse F5:
+
+Ejemplo:
+    CLS
+    PRINT "Hola, soy SYSTEM AI"
+    PRINT "2 + 3 ="; 2 + 3
+
+CLS borra la pantalla. PRINT escribe un texto (entre comillas) o el
+resultado de una cuenta. El punto y coma (;) une lo que se escribe en la
+misma línea; la coma (,) salta a la siguiente columna de 14 caracteres.
+
+Cuando el programa acaba, QBASIC dice «Pulse una tecla para continuar» y
+vuelve al editor.
+
+Para poner comentarios (notas que el programa no ejecuta) se usa REM o un
+apóstrofo:
+
+Ejemplo:
+    REM Esto es un comentario
+    PRINT "Hola"   ' y esto también
+
+# 3. Variables y tipos
+
+Una variable guarda un valor con un nombre. El nombre lleva al final un
+signo que dice su tipo:
+
+  nombre$   texto (cadena)
+  n%        número entero, de -32768 a 32767
+  n&        entero largo, de unos -2.000 millones a 2.000 millones
+  n!        número con decimales (precisión simple, unas 7 cifras)
+  n#        número con decimales (precisión doble, unas 15 cifras)
+  n         sin signo: precisión simple
+
+Ejemplo:
+    nombre$ = "Ana"
+    edad% = 30
+    precio# = 19.95
+    PRINT nombre$; " tiene"; edad%; "años"
+    PRINT "Con IVA:"; precio# * 1.21
+
+Los números positivos se escriben con un espacio delante (el sitio del
+signo). Para quitarlo se usa LTRIM$(STR$(n)).
+
+Constantes: valores que no cambian.
+
+Ejemplo:
+    CONST PI = 3.14159
+    radio = 2
+    PRINT "El área es"; PI * radio ^ 2
+
+Operaciones: + - * / (división), \ (división entera), MOD (resto),
+^ (potencia). Comparaciones: = <> < > <= >=. Lógicas: AND OR NOT.
+
+Ejemplo:
+    PRINT 17 / 5, 17 \ 5, 17 MOD 5, 2 ^ 10
+
+# 4. Pedir datos: INPUT
+
+INPUT espera a que el usuario escriba algo y pulse Intro.
+
+Ejemplo:
+    INPUT "¿Cómo te llamas"; nombre$
+    INPUT "¿Cuántos años tienes"; edad
+    PRINT "Hola, "; nombre$
+    PRINT "Dentro de 10 años tendrás"; edad + 10
+
+Con punto y coma tras la pregunta, QBASIC añade «? ». Con coma no añade
+nada. LINE INPUT lee una línea entera, con comas incluidas:
+
+Ejemplo:
+    LINE INPUT "Escribe una frase: ", f$
+    PRINT "Tiene"; LEN(f$); "letras"
+
+# 5. Decisiones: IF y SELECT CASE
+
+Ejemplo:
+    INPUT "Nota (0 a 10)"; nota
+    IF nota >= 5 THEN
+        PRINT "Aprobado"
+    ELSE
+        PRINT "Suspenso"
+    END IF
+
+Varias condiciones seguidas con ELSEIF:
+
+Ejemplo:
+    INPUT "Temperatura"; t
+    IF t < 10 THEN
+        PRINT "Hace frío"
+    ELSEIF t < 25 THEN
+        PRINT "Se está bien"
+    ELSE
+        PRINT "Hace calor"
+    END IF
+
+Un IF corto cabe en una línea:  IF x > 0 THEN PRINT "positivo"
+
+SELECT CASE elige entre muchos valores:
+
+Ejemplo:
+    INPUT "Día de la semana (1 a 7)"; d
+    SELECT CASE d
+        CASE 1 TO 5
+            PRINT "Laborable"
+        CASE 6, 7
+            PRINT "Fin de semana"
+        CASE ELSE
+            PRINT "Ese día no existe"
+    END SELECT
+
+# 6. Repetir: FOR, DO y WHILE
+
+FOR cuenta de un número a otro:
+
+Ejemplo:
+    FOR i = 1 TO 5
+        PRINT i; "x 7 ="; i * 7
+    NEXT i
+
+Con STEP se cuenta de otra forma:
+
+Ejemplo:
+    FOR i = 10 TO 0 STEP -2
+        PRINT i;
+    NEXT i
+    PRINT
+
+DO ... LOOP repite mientras (WHILE) o hasta que (UNTIL) se cumpla algo:
+
+Ejemplo:
+    n = 1
+    DO WHILE n < 100
+        n = n * 2
+    LOOP
+    PRINT "Primera potencia de 2 mayor que 100:"; n
+
+Ejemplo:
+    total = 0
+    DO
+        INPUT "Número (0 para acabar)"; x
+        total = total + x
+    LOOP UNTIL x = 0
+    PRINT "Suma:"; total
+
+EXIT FOR y EXIT DO salen del bucle antes de tiempo. WHILE ... WEND es
+la forma antigua de DO WHILE ... LOOP.
+
+# 7. Textos (cadenas)
+
+Funciones de texto más útiles:
+  LEN(a$)          número de caracteres
+  LEFT$(a$, n)     los n primeros
+  RIGHT$(a$, n)    los n últimos
+  MID$(a$, p, n)   n caracteres desde la posición p
+  INSTR(a$, b$)    dónde está b$ dentro de a$ (0 = no está)
+  UCASE$, LCASE$   a mayúsculas, a minúsculas
+  LTRIM$, RTRIM$   quitar espacios a la izquierda, a la derecha
+  STR$(n), VAL(a$) número a texto, texto a número
+  CHR$(n), ASC(a$) código a carácter, carácter a código
+  STRING$(n, "*")  n veces el mismo carácter
+  SPACE$(n)        n espacios
+
+Ejemplo:
+    f$ = "Programar es divertido"
+    PRINT UCASE$(f$)
+    PRINT LEFT$(f$, 9); "..."
+    PRINT "«es» está en la posición"; INSTR(f$, "es")
+    al$ = ""
+    FOR i = LEN(f$) TO 1 STEP -1
+        al$ = al$ + MID$(f$, i, 1)
+    NEXT i
+    PRINT al$
+
+Los textos se unen con +.
+
+# 8. Listas de datos: matrices
+
+DIM reserva una lista (matriz) de valores con un número para cada uno.
+Por defecto empiezan en 0.
+
+Ejemplo:
+    DIM notas(1 TO 5)
+    DATA 7, 4, 9, 6, 8
+    FOR i = 1 TO 5
+        READ notas(i)
+    NEXT i
+    suma = 0
+    FOR i = 1 TO 5
+        suma = suma + notas(i)
+    NEXT i
+    PRINT "Media:"; suma / 5
+
+READ lee los valores escritos en las líneas DATA, en orden. RESTORE vuelve
+a empezar por el primero.
+
+Matrices de dos dimensiones, como una tabla:
+
+Ejemplo:
+    DIM t(1 TO 3, 1 TO 3)
+    FOR f = 1 TO 3
+        FOR c = 1 TO 3
+            t(f, c) = f * c
+            PRINT t(f, c);
+        NEXT c
+        PRINT
+    NEXT f
+
+# 9. Subprogramas: SUB y FUNCTION
+
+Un programa largo se ordena en trozos con nombre. Una SUB hace algo; una
+FUNCTION calcula un valor y lo devuelve. Se escriben al final del
+programa.
+
+Ejemplo:
+    DECLARE SUB Linea (n%)
+    DECLARE FUNCTION Cuadrado (x)
+    Linea 20
+    PRINT "El cuadrado de 7 es"; Cuadrado(7)
+    Linea 20
+
+    SUB Linea (n%)
+        PRINT STRING$(n%, "-")
+    END SUB
+
+    FUNCTION Cuadrado (x)
+        Cuadrado = x * x
+    END FUNCTION
+
+Las variables de dentro de una SUB son suyas. Para usar una variable del
+programa principal se declara con DIM SHARED al principio.
+
+Una FUNCTION puede llamarse a sí misma (recursión):
+
+Ejemplo:
+    DECLARE FUNCTION Factorial# (n%)
+    FOR i% = 1 TO 10
+        PRINT i%; "! ="; Factorial#(i%)
+    NEXT i%
+
+    FUNCTION Factorial# (n%)
+        IF n% <= 1 THEN Factorial# = 1 ELSE Factorial# = n% * Factorial#(n% - 1)
+    END FUNCTION
+
+# 10. La pantalla de texto
+
+  LOCATE fila, columna   pone el cursor (25 filas, 80 columnas)
+  COLOR texto, fondo     colores del 0 al 15
+  CLS                    borra la pantalla
+
+Colores: 0 negro, 1 azul, 2 verde, 3 cian, 4 rojo, 5 magenta, 6 marrón,
+7 gris, 8 gris oscuro, 9 a 15 las versiones claras (14 amarillo,
+15 blanco).
+
+Ejemplo:
+    CLS
+    FOR c = 1 TO 15
+        COLOR c
+        LOCATE c + 2, 10
+        PRINT "Color número"; c
+    NEXT c
+    COLOR 7
+
+# 11. Dibujar: gráficos
+
+SCREEN 12 pone la pantalla gráfica de 640 x 480 puntos con 16 colores.
+SCREEN 13 da 320 x 200 puntos con 256 colores.
+
+  PSET (x, y), color             un punto
+  LINE (x1, y1)-(x2, y2), color  una línea
+  LINE (...)-(...), color, B     un rectángulo (BF: relleno)
+  CIRCLE (x, y), radio, color    un círculo
+  PAINT (x, y), color            rellenar una zona cerrada
+  DRAW "cadena"                  dibujar con órdenes de tortuga
+
+Ejemplo:
+    SCREEN 12
+    LINE (100, 100)-(300, 250), 14, B
+    LINE (120, 120)-(280, 230), 1, BF
+    CIRCLE (450, 200), 80, 12
+    PAINT (450, 200), 4, 12
+    FOR x = 0 TO 639 STEP 4
+        PSET (x, 400 + 40 * SIN(x / 30)), 10
+    NEXT x
+
+DRAW: U arriba, D abajo, L izquierda, R derecha, E F G H diagonales,
+M x,y ir a un punto, C color. Ejemplo: DRAW "C14 R50 D50 L50 U50".
+
+# 12. Sonido
+
+  BEEP                     un pitido
+  SOUND frecuencia, duración   un tono (la duración en 18 avos de segundo)
+  PLAY "música"            notas: C D E F G A B, O octava, L duración,
+                           T tempo, P silencio, # sostenido
+
+Ejemplo:
+    PLAY "T120 O4 L8 C D E F G4 G4 A A A A G2"
+    SOUND 440, 9
+
+# 13. El tiempo, el azar y el teclado
+
+  TIMER        segundos desde medianoche
+  TIME$, DATE$ la hora y la fecha
+  SLEEP n      esperar n segundos (o hasta que se pulse una tecla)
+  RANDOMIZE TIMER   mezclar el azar
+  RND          número al azar entre 0 y 1
+  INKEY$       la tecla pulsada, sin esperar ("" si no hay)
+
+Un dado:
+
+Ejemplo:
+    RANDOMIZE TIMER
+    FOR i = 1 TO 5
+        PRINT INT(RND * 6) + 1;
+    NEXT i
+    PRINT
+
+Esperar una tecla sin INPUT:
+
+Ejemplo:
+    PRINT "Pulse una tecla..."
+    DO
+        k$ = INKEY$
+    LOOP UNTIL k$ <> ""
+    PRINT "Ha pulsado: "; k$
+
+Las teclas especiales (flechas, F1...) dan dos caracteres: CHR$(0) y el
+código. Por ejemplo la flecha arriba es CHR$(0) + "H".
+
+# 14. Archivos
+
+Los archivos se guardan en Documentos.
+
+Escribir:
+
+Ejemplo:
+    OPEN "lista.txt" FOR OUTPUT AS #1
+    PRINT #1, "pan"
+    PRINT #1, "leche"
+    PRINT #1, "huevos"
+    CLOSE #1
+    PRINT "Guardado"
+
+Leer:
+
+Ejemplo:
+    OPEN "lista.txt" FOR OUTPUT AS #1
+    PRINT #1, "pan": PRINT #1, "leche"
+    CLOSE #1
+    OPEN "lista.txt" FOR INPUT AS #1
+    DO WHILE NOT EOF(1)
+        LINE INPUT #1, cosa$
+        PRINT "- "; cosa$
+    LOOP
+    CLOSE #1
+
+FOR APPEND añade al final sin borrar lo que había. KILL "nombre" borra un
+archivo y NAME "viejo" AS "nuevo" le cambia el nombre.
+
+# 15. Errores
+
+Cuando algo falla, QBASIC dice el error y la línea, y deja el cursor en
+ella. Los más corrientes:
+  Error de sintaxis     algo mal escrito (falta una comilla, un paréntesis)
+  Subíndice fuera de rango   una matriz usada fuera de su DIM
+  Tipos no coinciden    texto donde va un número o al revés
+  División por cero
+  Archivo no encontrado
+
+El programa puede atrapar sus errores con ON ERROR GOTO:
+
+Ejemplo:
+    ON ERROR GOTO Fallo
+    PRINT 10 / 0
+    PRINT "Sigue después del error"
+    END
+    Fallo:
+    PRINT "Error número"; ERR
+    RESUME NEXT
+
+# 16. Llamar a otros programas
+
+Un programa QBASIC puede usar otros programas .BAS guardados en Documentos:
+
+  SHELL "OTRO"    ejecuta OTRO.BAS y, cuando acaba, sigue con este
+  RUN "OTRO"      pasa a OTRO.BAS (este programa termina)
+  CHAIN "OTRO"    igual que RUN "OTRO"
+  LANZAR "OTRO"   abre OTRO.BAS en una ventana nueva y este sigue a la
+                  vez (propio de SYSTEM AI; Ctrl+Tab cambia de ventana)
+
+Así se puede hacer un menú que abre otros programas:
+
+    PRINT "1. Juego   2. Agenda de gastos"
+    INPUT op
+    IF op = 1 THEN SHELL "JUEGO"
+    IF op = 2 THEN SHELL "GASTOS"
+
+# 17. Un programa completo: adivina el número
+
+Ejemplo:
+    RANDOMIZE TIMER
+    secreto = INT(RND * 100) + 1
+    intentos = 0
+    PRINT "He pensado un número del 1 al 100."
+    DO
+        INPUT "¿Cuál es"; n
+        intentos = intentos + 1
+        IF n < secreto THEN PRINT "Más alto"
+        IF n > secreto THEN PRINT "Más bajo"
+    LOOP UNTIL n = secreto OR intentos = 7
+    IF n = secreto THEN
+        PRINT "¡Acertaste en"; intentos; "intentos!"
+    ELSE
+        PRINT "Era el"; secreto
+    END IF
+
+# 18. Consejos
+
+  - Guarde a menudo (Archivo > Guardar).
+  - Ponga nombres claros a las variables: total, nombre$, edad%.
+  - Sangre (con Tab) lo que va dentro de IF, FOR, DO y SUB: se lee mejor.
+  - Si un programa no termina, Ctrl+Pausa lo para.
+  - F1 sobre cualquier palabra explica cómo se usa.
+  - Para aprender, cambie los ejemplos y mire qué pasa.
+
+# 19. Para saber más
+
+Guías buenas en Internet (en inglés):
+  - Wikibooks, «QBasic»: en.wikibooks.org/wiki/QBasic
+  - Ted Felix, «QBasic Programming for Kids»
+  - Manual de QuickBASIC 4.5 (Microsoft), en archive.org y pcjs.org
+  - Referencia de palabras de QB64: qb64.com/wiki

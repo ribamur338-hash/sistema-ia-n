@@ -1,0 +1,83 @@
+# Sistema IA Ñ. Copyright (C) 2026 Roberto Ibañez Murillo.
+# Programado con la ayuda de Codex (OpenAI) y Claude (Anthropic).
+# Software libre: puedes redistribuirlo y modificarlo bajo la Licencia Pública General de GNU, versión 3 o (a tu elección) cualquier versión posterior.
+# Se distribuye SIN NINGUNA GARANTÍA. Texto completo en el archivo LICENSE.
+"""Bounded nonblocking native IPC. Supervisor pool, reciprocal ACL, live instances."""
+import struct
+BASE=0x58000
+POLICY=BASE+0x80
+SLOTS=BASE+0x100
+
+def ipc(c):
+ def e(x,t='native IPC'):c.emit(x,t)
+ def j(op,l):c.ref(op,l,4,op+' '+l,True)
+ def a(op,addr,tail=b''):c.raw(bytes.fromhex(op)+struct.pack('<I',addr)+tail,'IPC supervisor state')
+ def load(addr):a('488b0425',addr)
+ c.label('ipc_init')
+ e('bf0080050031c0b900010000f348ab','clear reserved 2048-byte IPC pool')
+ e('48b853595341494950434889042500800500c704250880050001000000c3','SYSAIIPC ABI1')
+ c.label('ipc_set_policy')
+ a('833c25',0xe300,b'\x00');j('0f85','ipc_policy_bad')
+ e('4883ff06');j('0f83','ipc_policy_bad')
+ e('48f7c6c0ffffff');j('0f85','ipc_policy_bad')
+ e('48f7c2c0ffffff');j('0f85','ipc_policy_bad')
+ e('575652');j('e8','ipc_release');e('5a5e5f','policy revocation purges old instance messages')
+ e('48c1e7044889b78080050048899788800500b801000000c3')
+ c.label('ipc_policy_bad');e('31c0c3')
+ # RDI=ending module ID; called only outside execution, before owned frames freed.
+ c.label('ipc_release')
+ e('5341544155415641574989fc4531ed41be00810500','preserve callee saved, R12=id R13=index R14=slot')
+ c.label('ipc_release_loop')
+ e('49833e00');j('0f84','ipc_release_next')
+ e('4d396608');j('0f84','ipc_release_clear')
+ e('4c89e848c1e8024c39e0');j('0f85','ipc_release_next')
+ c.label('ipc_release_clear')
+ e('4c89f731c0b90c000000f348ab','wipe entire record including payload')
+ a('48ff0c25',BASE+40);a('48ff0425',BASE+32)
+ c.label('ipc_release_next')
+ e('4983c66049ffc54983fd10');j('0f82','ipc_release_loop')
+ j('e8','ipc_reset_sequence');e('415f415e415d415c5bc3')
+ c.label('ipc_reset_sequence')
+ a('48833c25',BASE+40,b'\x00');j('0f85','ipc_sequence_done')
+ e('31c0');a('48890425',BASE+48)
+ c.label('ipc_sequence_done');e('c3')
+ # Dispatch uses saved syscall frame RBX, authenticated caller R12.
+ c.label('ipc_send')
+ e('488b7b404883ff06');j('0f83','sys_err_arg')
+ e('4c89e048c1e004488b8080800500480fa3f8','sender send mask BT destination');j('0f83','sys_err_perm')
+ e('4889f848c1e004488b80888005004c0fa3e0','destination receive mask BT actual caller');j('0f83','sys_err_perm')
+ e('4889f848c1e0064883b838e4000001');j('0f85','ipc_err_peer')
+ e('4883b808c1000000');j('0f84','ipc_err_peer')
+ e('488b73604885f6');j('0f84','sys_err_arg')
+ e('4883fe40');j('0f87','sys_err_arg')
+ e('488b7b4831d2');j('e8','sys_user_range');e('4885c0');j('0f84','sys_err_mem')
+ e('488b434048c1e0024c01e04c6bf8604981c700810500','pair slot=(dest*4+caller)*96')
+ e('49833f00');j('0f85','sys_err_again')
+ load(BASE+48);e('4883f8ff');j('0f84','sys_err_again')
+ e('48ffc0');a('48890425',BASE+48)
+ e('498947104d896708488b43604989074c89ff4883c718488b7348488b4b60f3a4','copy bounded payload, authenticated sender')
+ a('48ff0425',BASE+16);a('48ff0425',BASE+40)
+ e('31c0');j('e9','sys_success')
+ c.label('ipc_recv')
+ e('488b43484883f810');j('0f82','sys_err_arg')
+ e('4883f850');j('0f87','sys_err_arg')
+ e('4c89e048c1e002486bc0604805008105004989c04531ffb904000000','R8=first slot R15=oldest or zero')
+ c.label('ipc_recv_scan')
+ e('49833800');j('0f84','ipc_recv_next')
+ e('4d85ff');j('0f84','ipc_recv_choose')
+ e('498b4010493b4710');j('0f83','ipc_recv_next')
+ c.label('ipc_recv_choose');e('4d89c7')
+ c.label('ipc_recv_next');e('4983c060ffc9');j('0f85','ipc_recv_scan')
+ e('4d85ff');j('0f84','sys_err_again')
+ # Recheck reciprocal policies at delivery, not just at enqueue.
+ e('498b57084c89e048c1e004488b8088800500480fa3d0');j('0f83','sys_err_perm')
+ e('4889d048c1e004488b80808005004c0fa3e0');j('0f83','sys_err_perm')
+ e('498b374883c61048397348');j('0f82','ipc_err_size')
+ e('488b7b40ba01000000');j('e8','sys_user_range');e('4885c0');j('0f84','sys_err_mem')
+ e('488b7b40498b4708488907498b07488947084883c710498d7718498b0ff3a4','write sender,length,payload after full preflight')
+ e('4d8b374983c6104c89ff31c0b90c000000f348ab','save returned size; wipe consumed slot')
+ a('48ff0c25',BASE+40);a('48ff0425',BASE+24)
+ j('e8','ipc_reset_sequence');e('4c89f0');j('e9','sys_success')
+ for label,errno in (('ipc_err_peer',107),('ipc_err_size',90)):
+  c.label(label);a('48ff0425',0xc668)
+  e('48c7c0'+struct.pack('<i',-errno).hex());j('e9','sys_reject')

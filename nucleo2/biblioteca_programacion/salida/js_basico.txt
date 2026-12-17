@@ -1,0 +1,30 @@
+JavaScript: variables, tipos y comparaciones	biblioteca
+Variables: let (cambia), const (no se reasigna). Evita var.
+Tipos: number (enteros y decimales son lo mismo), string, boolean, null, undefined, object, array, bigint.
+typeof 5 === "number"; Array.isArray([1]) === true; Number.isInteger(4.0) === true.
+Compara siempre con === y !== (sin conversiones). 0.1 + 0.2 !== 0.3: para decimales usa Math.abs(a - b) < 1e-9.
+Texto a numero: Number("12") o parseInt("12", 10); numero a texto: String(12) o (12).toString().
+Plantillas: `Hola ${nombre}, tienes ${edad} anos`.
+JavaScript: funciones, funciones flecha y closures	biblioteca
+function sumar(a, b) { return a + b; }
+const doble = x => x * 2;            // flecha de una linea: devuelve sola
+const saludar = (nombre = "amigo") => `Hola ${nombre}`;   // valor por defecto
+Parametros resto: function total(...nums) { return nums.reduce((s, n) => s + n, 0); }
+Closure: una funcion recuerda las variables de donde nacio.
+function contador() { let n = 0; return () => ++n; }
+const c = contador(); c(); c(); // 2
+Una funcion que no hace return devuelve undefined: si el ejercicio pide devolver algo, usa return.
+JavaScript: bucles y condiciones	biblioteca
+for (let i = 0; i < n; i++) { ... }
+for (const x of lista) { ... }        // valores de un array o de un texto
+for (const clave in objeto) { ... }   // claves de un objeto
+while (cond) { ... }  do { ... } while (cond);
+break sale del bucle, continue pasa a la siguiente vuelta.
+if / else if / else; condicion ? a : b; switch (x) { case 1: ...; break; default: ... }
+Valores falsos: false, 0, "", null, undefined, NaN. Todo lo demas es verdadero.
+JavaScript: errores y excepciones	biblioteca
+try { ... } catch (e) { console.log("Error:", e.message); } finally { ... }
+Lanzar: throw new Error("mensaje"). Comprobar argumentos al principio de la funcion:
+if (!Array.isArray(lista)) throw new TypeError("se esperaba una lista");
+Errores comunes: TypeError (llamar a algo que no es funcion, leer propiedad de undefined),
+ReferenceError (variable sin declarar), RangeError (recursion demasiado profunda).

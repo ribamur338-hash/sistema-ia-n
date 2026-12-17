@@ -1,0 +1,21 @@
+/* Sistema IA Ñ. Copyright (C) 2026 Roberto Ibañez Murillo.
+ * Programado con la ayuda de Codex (OpenAI) y Claude (Anthropic).
+ * Software libre: puedes redistribuirlo y modificarlo bajo la Licencia Pública General de GNU, versión 3 o (a tu elección) cualquier versión posterior.
+ * Se distribuye SIN NINGUNA GARANTÍA. Texto completo en el archivo LICENSE. */
+/* The voice service VOZ.MOD publishes as "voz" (2026-11-22): Spanish text spoken with a Piper voice (neural, its
+ * network run by VOZ.MOD's own ONNX engine; espeak-ng gives the phonemes), through AUDIO.MOD. In its own task:
+ * decir() returns at once. Files on the data disk: Voz/hombre.onnx, Voz/mujer.onnx, Voz/espeak-ng-data/... */
+#ifndef NUCLEO2_VOZ_H
+#define NUCLEO2_VOZ_H
+#define VOZ_MAGIC 0x205a4f56u /* "VOZ " */
+struct Voz {
+	u32 magic, version;
+	char error[96];
+	int (*decir)(const char *texto_utf8);   /* what was being said stops; 1 = it will be said */
+	void (*callar)(void);
+	u32 (*hablando)(void);
+	void (*elegir)(u32 mujer);              /* 0 man (davefx), 1 woman (sharvard) */
+	volatile u32 mujer;
+	u32 velocidad;                          /* 100 = normal; 120 slower, 80 faster */
+};
+#endif

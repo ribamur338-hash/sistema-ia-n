@@ -1,0 +1,6 @@
+-DNUCLEO2
+-U__UINT64_TYPE__
+-D__UINT64_TYPE__=long long unsigned int
+-U__INT64_TYPE__
+-D__INT64_TYPE__=long long int
+-w

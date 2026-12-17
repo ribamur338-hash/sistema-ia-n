@@ -1,0 +1,7 @@
+-isystem
+C:/Users/User/herramientas_systemai/musl/sysroot/include
+-IC:/Users/User/herramientas_systemai/voz/espeak-ng-1.52.0/src/include
+-Wno-error
+-mavx2
+-mfma
+-O3

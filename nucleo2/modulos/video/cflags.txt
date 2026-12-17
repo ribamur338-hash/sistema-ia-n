@@ -1,0 +1,6 @@
+-isystem
+C:/Users/User/herramientas_systemai/musl/sysroot/include
+-isystem
+C:/Users/User/herramientas_systemai/ffmpeg/ffmpeg-7.1
+-Wno-error
+-Wno-deprecated-declarations

@@ -1,0 +1,7 @@
+C:/Users/User/herramientas_systemai/ffmpeg/out/libavformat.a
+C:/Users/User/herramientas_systemai/ffmpeg/out/libavcodec.a
+C:/Users/User/herramientas_systemai/ffmpeg/out/libswscale.a
+C:/Users/User/herramientas_systemai/ffmpeg/out/libswresample.a
+C:/Users/User/herramientas_systemai/ffmpeg/out/libavutil.a
+C:/Users/User/Desktop/imagen systemai/trabajo_fuentes/linux/libs/lib/librt.a
+C:/Users/User/herramientas_systemai/musl/sysroot/lib/libc.a

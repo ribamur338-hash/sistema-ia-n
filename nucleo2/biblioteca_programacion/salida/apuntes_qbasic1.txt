@@ -1,0 +1,38 @@
+Apunte: Programa QBASIC: Suma del 1 al 100 (en QBasic)	profesor
+Es QBasic 1.1, no FreeBASIC: "FOR i AS INTEGER = 1 TO 100" da error de sintaxis. El FOR es "FOR i = 1 TO 100" y el tipo va en el sufijo (s& es entero largo) o en un DIM aparte. Para escribir el numero sin espacios: LTRIM$(STR$(s&)) y unir con +.
+```qbasic
+s& = 0
+FOR i = 1 TO 100
+    s& = s& + i
+NEXT i
+PRINT "Suma: " + LTRIM$(STR$(s&))
+```
+Apunte: Programa QBASIC: Factorial con FUNCTION (en QBasic)	profesor
+PRINT "10! = "; f# escribe "10! =  3628800 " (un espacio delante y otro detras del numero), y no vale. Construye la linea con LTRIM$(STR$(...)) y +. Recorre de 0 a 12 como pide el enunciado.
+```qbasic
+DECLARE FUNCTION Fact# (n%)
+FOR i% = 0 TO 12
+    PRINT LTRIM$(STR$(i%)) + "! = " + LTRIM$(STR$(Fact#(i%)))
+NEXT i%
+END
+
+FUNCTION Fact# (n%)
+    IF n% <= 1 THEN Fact# = 1 ELSE Fact# = n% * Fact#(n% - 1)
+END FUNCTION
+```
+Apunte: Programa QBASIC: Numeros primos (en QBasic)	profesor
+En QBasic no existen AS BOOLEAN, TRUE ni FALSE: usa enteros, -1 (cierto) y 0 (falso). Si un SUB usa una matriz del programa principal, declarala con DIM SHARED; si no, el SUB no la ve. Lo mas sencillo es no usar SUB: junta los numeros en una cadena y escribela al final sin el espacio sobrante.
+```qbasic
+DIM SHARED primo%(50)
+FOR n = 2 TO 49: primo%(n) = -1: NEXT n
+FOR n = 2 TO 7
+    IF primo%(n) THEN
+        FOR m = n * n TO 49 STEP n: primo%(m) = 0: NEXT m
+    END IF
+NEXT n
+l$ = ""
+FOR n = 2 TO 49
+    IF primo%(n) THEN l$ = l$ + LTRIM$(STR$(n)) + " "
+NEXT n
+PRINT RTRIM$(l$)
+```

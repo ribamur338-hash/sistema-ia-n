@@ -1,0 +1,57 @@
+Algoritmos: busqueda lineal y binaria	biblioteca
+Lineal: recorrer la lista hasta encontrarlo, O(n).
+Binaria: solo en listas ORDENADAS, O(log n):
+function buscarBinaria(lista, x) {
+  let ini = 0, fin = lista.length - 1;
+  while (ini <= fin) {
+    const medio = Math.floor((ini + fin) / 2);
+    if (lista[medio] === x) return medio;
+    if (lista[medio] < x) ini = medio + 1; else fin = medio - 1;
+  }
+  return -1;
+}
+Algoritmos: ordenacion (burbuja, insercion, rapida, mezcla)	biblioteca
+Burbuja, O(n^2): repasar comparando vecinos e intercambiarlos si estan al reves, hasta que no haya cambios.
+function burbuja(a) { a = [...a]; for (let i = 0; i < a.length; i++) for (let j = 0; j < a.length - 1 - i; j++) if (a[j] > a[j + 1]) [a[j], a[j + 1]] = [a[j + 1], a[j]]; return a; }
+Insercion, O(n^2) pero rapida con listas casi ordenadas: cada elemento se mete en su sitio entre los anteriores.
+Mezcla (merge sort), O(n log n), estable:
+function mezcla(a) { if (a.length < 2) return a; const m = a.length >> 1, i = mezcla(a.slice(0, m)), d = mezcla(a.slice(m)); const r = []; while (i.length && d.length) r.push(i[0] <= d[0] ? i.shift() : d.shift()); return r.concat(i, d); }
+Rapida (quicksort), O(n log n) de media: elegir pivote, separar menores y mayores, ordenar cada parte.
+Algoritmos: recursion y memoizacion	biblioteca
+Una funcion recursiva se llama a si misma con un caso mas pequeno y tiene un caso base que para.
+function factorial(n) { return n <= 1 ? 1 : n * factorial(n - 1); }
+Fibonacci recursivo simple es muy lento (O(2^n)). Con memoria (memoizacion) o con bucle es O(n):
+function fib(n) { let a = 0, b = 1; for (let i = 0; i < n; i++) [a, b] = [b, a + b]; return a; }
+const memo = new Map(); function f(n) { if (n < 2) return n; if (memo.has(n)) return memo.get(n); const v = f(n - 1) + f(n - 2); memo.set(n, v); return v; }
+Aplanar listas anidadas: function aplanar(l) { return l.reduce((r, x) => Array.isArray(x) ? r.concat(aplanar(x)) : r.concat([x]), []); }
+Algoritmos: numeros (primos, MCD, MCM, bases, digitos)	biblioteca
+Primo: n > 1 y sin divisores entre 2 y raiz de n.
+function esPrimo(n) { if (n < 2) return false; for (let d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; }
+Criba de Eratostenes (todos los primos hasta n): marcar los multiplos de cada primo.
+MCD de Euclides: function mcd(a, b) { while (b) [a, b] = [b, a % b]; return Math.abs(a); }
+MCM: a / mcd(a, b) * b.
+Suma de digitos: String(Math.abs(n)).split("").reduce((s, c) => s + Number(c), 0).
+Binario: n.toString(2); de binario: parseInt(t, 2).
+Romanos: recorrer los valores [1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"] restando mientras quepa.
+Algoritmos: pilas, colas y parentesis equilibrados	biblioteca
+Pila (ultimo en entrar, primero en salir): push y pop. Cola (primero en entrar, primero en salir): push y shift.
+Parentesis equilibrados con una pila:
+function equilibrado(t) { const par = {")": "(", "]": "[", "}": "{"}, pila = [];
+  for (const c of t) { if ("([{".includes(c)) pila.push(c); else if (c in par) { if (pila.pop() !== par[c]) return false; } }
+  return pila.length === 0; }
+Algoritmos: grafos (anchura y profundidad)	biblioteca
+Grafo como lista de vecinos: const g = {A: ["B", "C"], B: ["D"], C: ["D"], D: []}.
+En anchura (BFS), da el camino mas corto en pasos: usar una cola y un Set de visitados.
+function anchura(g, ini) { const vistos = new Set([ini]), cola = [ini], orden = [];
+  while (cola.length) { const n = cola.shift(); orden.push(n); for (const v of g[n] || []) if (!vistos.has(v)) { vistos.add(v); cola.push(v); } }
+  return orden; }
+En profundidad (DFS): lo mismo con una pila o con recursion.
+Algoritmos: programacion dinamica	biblioteca
+Guardar resultados de subproblemas para no repetirlos.
+Escaleras (de 1 o 2 escalones): formas(n) = formas(n-1) + formas(n-2), como Fibonacci.
+Subsecuencia comun mas larga, mochila 0/1, cambio de monedas: una tabla dp donde dp[i] se calcula con los anteriores.
+Cambio de monedas (menor numero de monedas): dp[0] = 0; dp[x] = min(dp[x - m] + 1) para cada moneda m <= x.
+Algoritmos: complejidad	biblioteca
+O(1) constante, O(log n) busqueda binaria, O(n) recorrer, O(n log n) buenas ordenaciones, O(n^2) dos bucles anidados.
+Buscar si un elemento esta muchas veces: mejor un Set (O(1)) que includes en una lista (O(n)).
+Antes de escribir, piensa: casos vacios (lista vacia, texto vacio, n = 0), negativos, repetidos.

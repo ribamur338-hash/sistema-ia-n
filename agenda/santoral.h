@@ -1,0 +1,113 @@
+/* Sistema IA Ñ. Copyright (C) 2026 Roberto Ibañez Murillo.
+ * Programado con la ayuda de Codex (OpenAI) y Claude (Anthropic).
+ * Software libre: puedes redistribuirlo y modificarlo bajo la Licencia Pública General de GNU, versión 3 o (a tu elección) cualquier versión posterior.
+ * Se distribuye SIN NINGUNA GARANTÍA. Texto completo en el archivo LICENSE. */
+/* AGENDA: el santoral de cada día, como en los calendarios de pared españoles (2026-12-13). Escrito de memoria por
+ * Claude; sin cotejar con un martirologio. Texto en UTF-8. */
+static const char *const SANTORAL[12][31] = {
+{ /* enero */
+"Santa María, Madre de Dios", "San Basilio Magno, San Gregorio Nacianceno", "Santísimo Nombre de Jesús, Santa Genoveva",
+"San Rigoberto, Santa Ángela de Foligno", "San Simeón Estilita, San Juan Neumann", "Epifanía del Señor, Santos Reyes Magos",
+"San Raimundo de Peñafort, San Luciano", "San Severino, San Apolinar", "San Julián, Santa Basilisa", "San Gonzalo, San Guillermo",
+"San Higinio, San Paulino de Aquilea", "San Arcadio, San Benito Biscop", "San Hilario de Poitiers", "San Félix de Nola, Santa Nina",
+"San Pablo ermitaño, San Mauro", "San Marcelo papa, San Honorato", "San Antonio Abad", "Santa Prisca, Santa Margarita de Hungría",
+"San Mario, San Canuto", "San Fabián, San Sebastián", "Santa Inés", "San Vicente mártir, San Gaudencio", "San Ildefonso",
+"San Francisco de Sales", "Conversión de San Pablo", "San Timoteo, San Tito", "Santa Ángela de Merici", "Santo Tomás de Aquino",
+"San Valero, San Pedro Nolasco", "Santa Martina, Santa Jacinta", "San Juan Bosco"},
+{ /* febrero */
+"San Cecilio, Santa Brígida", "Presentación del Señor, la Candelaria", "San Blas, San Óscar", "San Andrés Corsino, Santa Juana de Valois",
+"Santa Águeda", "San Pablo Miki y compañeros, Santa Dorotea", "San Ricardo, Santa Juliana", "San Jerónimo Emiliani, Santa Josefina Bakhita",
+"Santa Apolonia", "Santa Escolástica", "Nuestra Señora de Lourdes", "Santa Eulalia de Barcelona", "San Benigno, Santa Catalina de Ricci",
+"San Valentín, San Cirilo, San Metodio", "San Faustino, San Jovita", "San Onésimo, Santa Juliana", "Siete Santos Fundadores, San Alejo",
+"San Eladio, Santa Bernardita", "San Álvaro de Córdoba, San Conrado", "San Eleuterio, San León", "San Pedro Damián",
+"Cátedra de San Pedro", "San Policarpo", "San Modesto, San Sergio", "San Cesáreo, San Valerio", "San Néstor, San Alejandro",
+"San Gabriel de la Dolorosa, San Baldomero", "San Román, San Rufino", "San Osvaldo (años bisiestos)", "", ""},
+{ /* marzo */
+"San Rosendo, San Albino", "San Lucio, Santa Inés de Praga", "San Emeterio, San Celedonio, Santa Cunegunda", "San Casimiro",
+"San Adrián, San Juan José de la Cruz", "San Olegario, Santa Rosa de Viterbo", "Santas Perpetua y Felicidad", "San Juan de Dios",
+"Santa Francisca Romana, Santo Domingo Savio", "San Macario, San Cayo", "San Eulogio de Córdoba, San Ramiro", "San Inocencio, San Maximiliano",
+"San Leandro, San Rodrigo", "Santa Matilde", "Santa Luisa de Marillac, San Raimundo de Fitero", "San Heriberto, San Julián",
+"San Patricio", "San Cirilo de Jerusalén, San Salvador de Horta", "San José, esposo de la Virgen", "San Martín de Dumio, Santa Alejandra",
+"San Nicolás de Flüe, San Filemón", "San Deogracias, Santa Lea", "Santo Toribio de Mogrovejo", "San Severo, Santa Catalina de Suecia",
+"Anunciación del Señor", "San Braulio, San Ludgero", "San Ruperto, San Lázaro", "San Sixto III, San Esteban Harding", "San Eustasio, San Segundo",
+"San Juan Clímaco, San Zósimo", "San Benjamín, Santa Balbina"},
+{ /* abril */
+"San Hugo, San Venancio", "San Francisco de Paula", "San Ricardo, San Sixto I", "San Isidoro de Sevilla", "San Vicente Ferrer",
+"San Celestino, San Guillermo", "San Juan Bautista de La Salle", "San Dionisio, San Alberto", "Santa Casilda, San Demetrio",
+"San Ezequiel, San Miguel de los Santos", "San Estanislao", "San Zenón, San Julio", "San Martín I papa, San Hermenegildo",
+"San Tiburcio, Santa Liduvina", "San Crescente, Santa Anastasia", "Santo Toribio de Liébana, Santa Bernardita", "San Aniceto, Santa Clara Gambacorta",
+"San Perfecto, San Apolonio", "San León IX, Santa Emma", "Santa Inés de Montepulciano, San Marcelino", "San Anselmo",
+"San Sotero, San Cayo", "San Jorge, San Adalberto", "San Fidel de Sigmaringa, San Benito Menni", "San Marcos evangelista",
+"San Isidoro, San Cleto, Nuestra Señora del Buen Consejo", "Nuestra Señora de Montserrat, Santa Zita", "San Pedro Chanel, San Prudencio",
+"Santa Catalina de Siena", "San Pío V, San José Benito Cottolengo"},
+{ /* mayo */
+"San José Obrero", "San Atanasio", "Santos Felipe y Santiago, apóstoles", "San Florián, San Silvano", "San Ángel, San Hilario de Arlés",
+"San Juan ante Portam Latinam, Santo Domingo Savio", "Santa Flavia, San Estanislao", "San Víctor, Nuestra Señora de Luján",
+"San Gregorio Ostiense, San Isaías", "San Juan de Ávila", "San Mamerto, San Anastasio", "Santo Domingo de la Calzada, San Pancracio",
+"Nuestra Señora de Fátima", "San Matías apóstol", "San Isidro Labrador", "San Juan Nepomuceno, San Simón Stock",
+"San Pascual Bailón", "San Juan I papa, San Félix de Cantalicio", "San Pedro Celestino, San Iván", "San Bernardino de Siena",
+"San Cristóbal Magallanes, San Secundino", "Santa Rita de Casia, Santa Joaquina Vedruna", "San Desiderio, San Juan Bautista de Rossi",
+"María Auxiliadora, San Vicente de Lerins", "San Beda, San Gregorio VII, Santa María Magdalena de Pazzi", "San Felipe Neri",
+"San Agustín de Canterbury", "San Germán, San Emilio", "San Maximino, Santa Úrsula Ledóchowska", "San Fernando, Santa Juana de Arco",
+"Visitación de la Virgen María"},
+{ /* junio */
+"San Justino, San Íñigo", "Santos Marcelino y Pedro, San Erasmo", "San Carlos Lwanga y compañeros", "San Francisco Caracciolo, Santa Clotilde",
+"San Bonifacio", "San Norberto, San Marcelino Champagnat", "San Roberto, Santa Ana de San Bartolomé", "San Medardo, San Salustiano",
+"San Efrén, Santa Ana María Taigi", "San Asterio, Santa Olivia", "San Bernabé apóstol", "San Onofre, San Juan de Sahagún",
+"San Antonio de Padua", "San Eliseo, San Valerio", "Santa María Micaela, San Vito", "San Juan Francisco Regis, San Aureliano",
+"San Ismael, San Gregorio Barbarigo", "San Marcos y San Marceliano, Santa Isabel de Schönau", "San Romualdo, Santa Juliana Falconieri",
+"San Silverio, Santa Florentina", "San Luis Gonzaga", "San Paulino de Nola, Santos Juan Fisher y Tomás Moro", "San José Cafasso, Santa Agripina",
+"Natividad de San Juan Bautista", "San Guillermo, San Próspero", "San Pelayo, San Josemaría Escrivá", "San Cirilo de Alejandría, San Ladislao",
+"San Ireneo", "Santos Pedro y Pablo, apóstoles", "Santos Protomártires de Roma, San Marcial", ""},
+{ /* julio */
+"San Aarón, San Casto", "San Bernardino Realino, San Otón", "Santo Tomás apóstol", "Santa Isabel de Portugal, San Laureano",
+"San Antonio María Zaccaria, San Fermín (obispo)", "Santa María Goretti", "San Fermín", "San Adriano, San Eugenio III",
+"Santa Verónica Giuliani, San Agustín Zhao Rong", "San Cristóbal (antigua), Santas Rufina y Segunda", "San Benito abad",
+"San Juan Gualberto, San Félix", "San Enrique, San Joel", "San Camilo de Lelis, San Francisco Solano", "San Buenaventura, San Vladimiro",
+"Nuestra Señora del Carmen", "San Alejo, Santa Marcelina", "San Federico, Santa Marina", "San Arsenio, Santa Áurea",
+"San Elías profeta, Santa Margarita", "San Lorenzo de Brindis, San Daniel", "Santa María Magdalena", "Santa Brígida de Suecia",
+"Santa Cristina, San Charbel Makhluf", "Santiago apóstol, patrón de España", "San Joaquín y Santa Ana", "San Pantaleón, Santa Natalia",
+"San Nazario, San Celso, San Víctor", "Santa Marta, Santa Beatriz", "San Pedro Crisólogo, San Abdón y San Senén", "San Ignacio de Loyola"},
+{ /* agosto */
+"San Alfonso María de Ligorio", "San Eusebio de Vercelli, San Pedro Julián Eymard", "Santa Lidia, San Nicodemo", "San Juan María Vianney",
+"Dedicación de Santa María la Mayor, Nuestra Señora de las Nieves", "Transfiguración del Señor", "San Cayetano, San Sixto II",
+"Santo Domingo de Guzmán", "Santa Teresa Benedicta de la Cruz", "San Lorenzo", "Santa Clara de Asís", "Santa Juana Francisca de Chantal",
+"San Ponciano, San Hipólito", "San Maximiliano Kolbe", "Asunción de la Virgen María", "San Roque, San Esteban de Hungría",
+"San Jacinto, Santa Clara de Montefalco", "Santa Elena, San Agapito", "San Juan Eudes, San Ezequiel Moreno", "San Bernardo de Claraval",
+"San Pío X", "Santa María Reina, San Sinforiano", "Santa Rosa de Lima", "San Bartolomé apóstol", "San Luis de Francia, San José de Calasanz",
+"Santa Teresa de Jesús Jornet, San Ceferino", "Santa Mónica", "San Agustín de Hipona", "Martirio de San Juan Bautista, Santa Sabina",
+"San Félix, Santa Rosa (antigua)", "San Ramón Nonato, San Arístides"},
+{ /* septiembre */
+"San Gil, San Arturo", "San Antolín, San Alberto", "San Gregorio Magno", "Santa Rosalía, San Moisés", "Santa Teresa de Calcuta, San Lorenzo Justiniano",
+"San Zacarías, San Eugenio", "Santa Regina, San Cloud", "Natividad de la Virgen María", "San Pedro Claver", "San Nicolás de Tolentino",
+"San Proto, San Jacinto", "Santísimo Nombre de María", "San Juan Crisóstomo", "Exaltación de la Santa Cruz", "Nuestra Señora de los Dolores",
+"Santos Cornelio y Cipriano", "San Roberto Belarmino, Santa Hildegarda", "San José de Cupertino, Santa Sofía", "San Jenaro",
+"San Andrés Kim y compañeros, San Eustaquio", "San Mateo apóstol", "San Mauricio, Santo Tomás de Villanueva", "San Pío de Pietrelcina, San Lino",
+"Nuestra Señora de la Merced", "San Fermín de Amiens, San Cleofás", "Santos Cosme y Damián", "San Vicente de Paúl",
+"San Wenceslao, San Lorenzo Ruiz", "Santos Miguel, Gabriel y Rafael, arcángeles", "San Jerónimo"},
+{ /* octubre */
+"Santa Teresa del Niño Jesús", "Santos Ángeles Custodios", "San Francisco de Borja", "San Francisco de Asís", "Santa Faustina Kowalska, San Plácido",
+"San Bruno", "Nuestra Señora del Rosario", "Santa Pelagia, San Simeón", "San Dionisio, San Juan Leonardi", "San Francisco de Borja (antigua), San Daniel",
+"San Juan XXIII, Santa Soledad Torres Acosta", "Nuestra Señora del Pilar", "San Eduardo, San Teófilo", "San Calixto I",
+"Santa Teresa de Jesús", "Santa Margarita María Alacoque, Santa Eduviges", "San Ignacio de Antioquía", "San Lucas evangelista",
+"San Pedro de Alcántara, San Pablo de la Cruz", "Santa Irene, San Andrés de Creta", "Santa Úrsula, San Hilarión", "San Juan Pablo II, Santa Salomé",
+"San Juan de Capistrano", "San Antonio María Claret", "San Crisanto, Santa Daría", "San Evaristo, San Luciano", "San Frumencio, Santa Sabina",
+"Santos Simón y Judas Tadeo, apóstoles", "San Narciso, Santa Ermelinda", "San Alonso Rodríguez, San Marcelo", "San Quintín, San Wolfgang"},
+{ /* noviembre */
+"Todos los Santos", "Conmemoración de los Fieles Difuntos", "San Martín de Porres", "San Carlos Borromeo", "Santa Isabel, San Zacarías",
+"San Leonardo, Santos mártires españoles del siglo XX", "San Ernesto, San Florencio", "San Godofredo, San Severo", "Dedicación de la Basílica de Letrán, Nuestra Señora de la Almudena",
+"San León Magno", "San Martín de Tours", "San Josafat, San Diego de Alcalá", "San Leandro, San Estanislao de Kostka", "San José Pignatelli, San Serapio",
+"San Alberto Magno, San Eugenio", "Santa Margarita de Escocia, Santa Gertrudis", "Santa Isabel de Hungría", "Dedicación de las basílicas de San Pedro y San Pablo, San Odón",
+"San Crispín, Santa Matilde", "San Edmundo, San Félix de Valois", "Presentación de la Virgen María", "Santa Cecilia", "San Clemente I, San Columbano",
+"San Andrés Dung-Lac y compañeros, Santa Flora", "Santa Catalina de Alejandría", "San Leonardo de Porto Maurizio, San Silvestre abad",
+"Nuestra Señora de la Medalla Milagrosa, San Virgilio", "San Santiago de la Marca, Santa Catalina Labouré", "San Saturnino",
+"San Andrés apóstol", ""},
+{ /* diciembre */
+"San Eloy, San Edmundo Campion", "Santa Bibiana, San Habacuc", "San Francisco Javier", "San Juan Damasceno, Santa Bárbara", "San Sabas, San Geraldo",
+"San Nicolás de Bari", "San Ambrosio", "Inmaculada Concepción de la Virgen María", "San Juan Diego, Santa Leocadia", "Santa Eulalia de Mérida, Nuestra Señora de Loreto",
+"San Dámaso I, San Daniel estilita", "Nuestra Señora de Guadalupe", "Santa Lucía", "San Juan de la Cruz", "San Valeriano, Santa María de la Rosa",
+"Santa Adelaida, San Ananías", "San Lázaro, San Juan de Mata", "Nuestra Señora de la Esperanza (la O), San Rufo", "San Urbano V, San Nemesio",
+"Santo Domingo de Silos, San Ceferino", "San Pedro Canisio", "Santa Francisca Javiera Cabrini", "San Juan de Kety, Santa Victoria",
+"Santa Adela, San Delfín", "Natividad del Señor", "San Esteban protomártir", "San Juan apóstol y evangelista", "Santos Inocentes",
+"Santo Tomás Becket, San David", "San Sabino, San Raúl", "San Silvestre I papa"}
+};

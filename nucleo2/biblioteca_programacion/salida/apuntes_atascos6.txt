@@ -1,0 +1,52 @@
+Apunte: Leer JSON sencillo (en JavaScript)	profesor
+Una sola posicion i para todo el texto. Cada funcion lee lo suyo y deja i justo detras. No partas el texto por comas: dentro de una lista puede haber otra.
+```javascript
+function leerJSON(texto) {
+  var i = 0;
+  function espacios() { while (texto[i] === ' ' || texto[i] === '\n') i++; }
+  function cadena() {
+    var fin = texto.indexOf('"', i + 1);
+    var t = texto.slice(i + 1, fin);
+    i = fin + 1;
+    return t;
+  }
+  function lista() {
+    var r = [];
+    i++; espacios();
+    while (texto[i] !== ']') {
+      r.push(valor()); espacios();
+      if (texto[i] === ',') i++;
+      espacios();
+    }
+    i++;
+    return r;
+  }
+  function objeto() {
+    var r = {};
+    i++; espacios();
+    while (texto[i] !== '}') {
+      var clave = cadena(); espacios();
+      i++;
+      r[clave] = valor(); espacios();
+      if (texto[i] === ',') i++;
+      espacios();
+    }
+    i++;
+    return r;
+  }
+  function valor() {
+    espacios();
+    if (texto[i] === '{') return objeto();
+    if (texto[i] === '[') return lista();
+    if (texto[i] === '"') return cadena();
+    var ini = i;
+    while (i < texto.length && ',]} \n'.indexOf(texto[i]) < 0) i++;
+    var p = texto.slice(ini, i);
+    if (p === 'true') return true;
+    if (p === 'false') return false;
+    if (p === 'null') return null;
+    return Number(p);
+  }
+  return valor();
+}
+```

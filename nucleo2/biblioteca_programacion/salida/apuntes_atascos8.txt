@@ -1,0 +1,30 @@
+Apunte: Diferencias entre textos (en JavaScript)	profesor
+Tabla de la subsecuencia comun mas larga desde el final (L[i][j] = lineas comunes de a desde i y b desde j) y luego recorrerla HACIA DELANTE con push: si las lineas son iguales, "  "; si no, si borrar no pierde lineas comunes (L[i+1][j] >= L[i][j+1]) va "- " primero; si no, "+ ". Asi, en empate, el borrado sale antes que la nueva.
+```javascript
+function diferencias(a, b) {
+  var n = a.length, m = b.length;
+  var L = [];
+  for (var i = 0; i <= n; i++) {
+    L.push([]);
+    for (var j = 0; j <= m; j++) L[i].push(0);
+  }
+  for (var i = n - 1; i >= 0; i--) {
+    for (var j = m - 1; j >= 0; j--) {
+      if (a[i] === b[j]) L[i][j] = L[i + 1][j + 1] + 1;
+      else L[i][j] = Math.max(L[i + 1][j], L[i][j + 1]);
+    }
+  }
+  var res = [];
+  var i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) {
+      res.push('  ' + a[i]); i++; j++;
+    } else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) {
+      res.push('- ' + a[i]); i++;
+    } else {
+      res.push('+ ' + b[j]); j++;
+    }
+  }
+  return res;
+}
+```

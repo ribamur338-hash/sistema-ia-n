@@ -1,0 +1,24 @@
+Apunte: Justificar texto (una funcion partirLineas(texto, ancho))	profesor
+Justificar texto: la primera palabra no se compara con nada (si no, sale una linea vacia al principio). Solo se cierra la linea si ya tiene algo: if (actual && (actual + " " + palabra).length > ancho). Una palabra mas larga que el ancho va sola en su linea, sin partirla.
+Ejemplo resuelto: una funcion partirLineas(texto, ancho) que reparta las palabras en lineas de como mucho ancho caracteres (sin partir palabras, separadas por un espacio) y devuelva la lista de lineas:
+```javascript
+function partirLineas(t,w){var l=[],c='';t.split(/\s+/).filter(Boolean).forEach(function(p){if(c&&(c+' '+p).length>w){l.push(c);c=p;}else c=c?c+' '+p:p;});if(c)l.push(c);return l;}
+```
+Apunte: Quitar tildes (una funcion sinTildes(texto))	profesor
+Quitar tildes: la dieresis tambien cuenta (u con dieresis, \u00fc y \u00dc, pasa a u y U: pinguino). La enye NO se cambia: no la pongas en la tabla (nino tiene que seguir con enye). Usa los codigos \u00e1 en vez de las letras escritas.
+Ejemplo resuelto: una funcion sinTildes(texto) que cambie a, e, i, o, u con tilde o dieresis por la vocal sin ella (mayusculas tambien) y deje la enye:
+```javascript
+function sinTildes(t){var a='\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00c1\u00c9\u00cd\u00d3\u00da\u00dc',b='aeiouuAEIOUU';return t.replace(/[\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00c1\u00c9\u00cd\u00d3\u00da\u00dc]/g,function(c){return b[a.indexOf(c)];});}
+```
+Apunte: Suma de comprobacion (una funcion crc32(texto))	profesor
+CRC-32: tu bucle esta bien, pero falta el ultimo paso: al final hay que invertir todos los bits, return (crc ^ 0xFFFFFFFF) >>> 0; (sin ese XOR final crc32("") da 4294967295 en vez de 0).
+Ejemplo resuelto: una funcion crc32(texto) que calcule el CRC-32 (el de ZIP, polinomio 0xEDB88320) de un texto ASCII y lo devuelva como numero sin signo:
+```javascript
+function crc32(t){var c=-1;for(var i=0;i<t.length;i++){c^=t.charCodeAt(i);for(var k=0;k<8;k++)c=c&1?(c>>>1)^0xEDB88320:c>>>1;}return (c^-1)>>>0;}
+```
+Apunte: Particiones (una funcion particiones(n))	profesor
+Particiones: sin importar el orden, 1+2 y 2+1 son la misma. Tu doble bucle (para cada i, todas las j) cuenta las dos y da 2 elevado a n-1. El bucle de fuera tiene que ser la parte k (de 1 a n) y el de dentro la suma i (de k a n): p[i] += p[i-k]. Asi cada parte se anade en orden y no se repiten mezclas.
+Ejemplo resuelto: una funcion particiones(n) que devuelva de cuantas maneras se puede escribir n como suma de enteros positivos sin importar el orden:
+```javascript
+function particiones(n){var p=[1];for(var i=1;i<=n;i++)p.push(0);for(var k=1;k<=n;k++)for(var i=k;i<=n;i++)p[i]+=p[i-k];return p[n];}
+```

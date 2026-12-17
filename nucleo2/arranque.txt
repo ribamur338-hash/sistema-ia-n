@@ -1,0 +1,4 @@
+# Lista de arranque de nucleo2: SOLO la IA y la interfaz (usuario, 14-nov). Todo lo demas lo llaman ellas.
+# La IA va primero (queda en memoria; carga su modelo cuando aparece Inicio); la interfaz despues y se queda.
+ia
+interfaz

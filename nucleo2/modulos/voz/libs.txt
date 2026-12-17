@@ -1,0 +1,3 @@
+C:/Users/User/herramientas_systemai/voz/out/libespeak.a
+C:/Users/User/Desktop/imagen systemai/trabajo_fuentes/linux/libs/lib/librt.a
+C:/Users/User/herramientas_systemai/musl/sysroot/lib/libc.a

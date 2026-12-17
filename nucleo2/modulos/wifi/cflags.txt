@@ -1,0 +1,4 @@
+-IC:/Users/User/Desktop/imagen systemai/trabajo_fuentes/nucleo2/modulos/wifi/compat
+-IC:/Users/User/Desktop/imagen systemai/trabajo_fuentes/nucleo2/modulos/wifi
+-Wno-error
+-w

@@ -1,0 +1,28 @@
+JavaScript: objetos, Map y Set	biblioteca
+Objeto: const p = {nombre: "Ana", edad: 30}; p.nombre; p["edad"]; p.ciudad = "Sevilla".
+Recorrer: Object.keys(p), Object.values(p), Object.entries(p) (pares [clave, valor]).
+Copiar y mezclar: {...p, edad: 31}. Desestructurar: const {nombre, edad} = p; const [a, b] = lista.
+Contar apariciones con un objeto: const cuenta = {}; for (const x of lista) cuenta[x] = (cuenta[x] || 0) + 1;
+Map (claves de cualquier tipo, conserva el orden): const m = new Map(); m.set(k, v); m.get(k); m.has(k); m.size.
+Set (sin repetidos): const s = new Set(lista); s.add(x); s.has(x); [...s] vuelve a lista.
+Interseccion: a.filter(x => new Set(b).has(x)).
+JavaScript: clases	biblioteca
+class Pila {
+  constructor() { this.datos = []; }
+  meter(x) { this.datos.push(x); }
+  sacar() { return this.datos.pop(); }
+  vacia() { return this.datos.length === 0; }
+  get tamano() { return this.datos.length; }
+}
+const p = new Pila(); p.meter(1);
+Herencia: class Perro extends Animal { constructor(n) { super(n); } }
+Metodo estatico: static crear() { return new Pila(); }
+Una cola: encolar con push y desencolar con shift (o con un indice de inicio si son muchos datos).
+JavaScript: JSON, Math y numeros grandes	biblioteca
+JSON.stringify(objeto) a texto; JSON.parse(texto) a objeto. Comparar dos listas: JSON.stringify(a) === JSON.stringify(b).
+Math.floor (abajo), Math.ceil (arriba), Math.round, Math.trunc, Math.abs, Math.sqrt, Math.pow(b, e) o b ** e,
+Math.max, Math.min, Math.random() (entre 0 y 1), Math.PI.
+Division entera: Math.floor(a / b); resto: a % b (en negativos da negativo).
+Numeros enteros seguros hasta 2**53 - 1 (Number.MAX_SAFE_INTEGER). Mas grandes: BigInt: 2n ** 64n, BigInt(5) * 3n.
+Decimales: (3.14159).toFixed(2) da "3.14" (es texto).
+Bases: (10).toString(2) da "1010"; parseInt("1010", 2) da 10.

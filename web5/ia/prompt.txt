@@ -1,0 +1,7 @@
+<|im_start|>user
+Explica en dos frases, en español, qué es una tarjeta de red y por qué la célula necesita energía. /no_think<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+

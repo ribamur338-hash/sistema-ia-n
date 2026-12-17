@@ -1,0 +1,12 @@
+Apunte: Agenda (una clase Agenda)	profesor
+Agenda: no cambies los nombres al guardarlos. Si guardas nombre.toLowerCase(), "Ana" pasa a "ana" y buscar ya no puede devolver "Ana" tal cual. Guarda el nombre como llega; solo al comparar pasa los dos a minusculas: n.toLowerCase().indexOf(p.toLowerCase())===0. Y ordena tambien sin mirar mayusculas.
+Ejemplo resuelto: una clase Agenda con anadir(nombre, telefono), buscar(principio) (lista ordenada de los nombres que empiezan asi, sin mirar mayusculas) y borrar(nombre) (true si existia):
+```javascript
+class Agenda{constructor(){this.d={};}anadir(n,t){this.d[n]=t;}buscar(p){p=p.toLowerCase();return Object.keys(this.d).filter(function(n){return n.toLowerCase().indexOf(p)===0;}).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1;});}borrar(n){if(!(n in this.d))return false;delete this.d[n];return true;}}
+```
+Apunte: Cuenta bancaria (una clase Cuenta(saldo))	profesor
+Cuenta bancaria: una propiedad y un metodo no pueden llamarse igual. Si en el constructor pones this.saldo = 100, tapa el metodo saldo() y c.saldo() da "TypeError: not a function". Guarda el dinero con otro nombre (this.s o this._saldo) y que saldo() lo devuelva. No lances error en el constructor: la prueba no lo pide.
+Ejemplo resuelto: una clase Cuenta(saldo) con ingresar(x), retirar(x) (lanza un Error si no hay saldo o x no es positivo) y saldo() :
+```javascript
+class Cuenta{constructor(s){this.s=s;}ingresar(x){if(!(x>0))throw new Error('cantidad');this.s+=x;}retirar(x){if(!(x>0)||x>this.s)throw new Error('saldo');this.s-=x;}saldo(){return this.s;}}
+```

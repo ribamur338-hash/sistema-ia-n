@@ -1,0 +1,197 @@
+{
+  "frames": [
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:4:clear44",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:5:copy44",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:6:equal44",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:7:clock44",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:8:ip44_unicast",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:9:http47_tcp",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:10:http47_claim",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:11:http47_release",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:12:http47_connect",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:13:http47_send",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:14:http47_receive",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:15:http47_close",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:16:http47_abort",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:17:http58_run",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http58_entry.c:25:kernel_buffer_page",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:11:http47_error",
+      "bytes": 24
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:9:h50_release",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:54:h47_get_impl",
+      "bytes": 376
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:44:h47_connect",
+      "bytes": 152
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:72:http47_init",
+      "bytes": 24
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:70:h47_get",
+      "bytes": 0
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:71:h47_info",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:81:http47_tick",
+      "bytes": 168
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:18:h47_full",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:16:h47_done",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:106:http47_show",
+      "bytes": 24
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:102:h47_text",
+      "bytes": 24
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:103:h47_number",
+      "bytes": 56
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:107:http47_console",
+      "bytes": 40
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:105:h47_eq",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:104:h47_view",
+      "bytes": 56
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47.c:5:h50",
+      "bytes": 56
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:93:http47_feed",
+      "bytes": 120
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:94:http47_eof",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:66:body_byte",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:7:endline",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:8:field",
+      "bytes": 72
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:5:eq",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\http47_parse.c:6:token",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:4:download57_name",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:5:download57_open",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:6:download57_limit",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:7:download57_byte",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:8:download57_commit",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:9:download57_abort",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:10:download63_recover",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:11:download64_identify",
+      "bytes": 8
+    },
+    {
+      "name": "C:\\Users\\User\\Desktop\\imagen systemai\\trabajo_fuentes\\web5\\net\\src\\download57.c:11:download57_show",
+      "bytes": 8
+    }
+  ],
+  "largest_frame": 376
+}

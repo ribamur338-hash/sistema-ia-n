@@ -1,0 +1,90 @@
+{
+  "endianness": "little",
+  "address": 24576,
+  "version": 1,
+  "size": 128,
+  "fields": [
+    {
+      "name": "magic",
+      "offset": 0,
+      "bytes": 8
+    },
+    {
+      "name": "version",
+      "offset": 8,
+      "bytes": 2
+    },
+    {
+      "name": "size",
+      "offset": 10,
+      "bytes": 2
+    },
+    {
+      "name": "flags",
+      "offset": 12,
+      "bytes": 4
+    },
+    {
+      "name": "cpu_vendor",
+      "offset": 16,
+      "bytes": 13
+    },
+    {
+      "name": "cpu_brand",
+      "offset": 32,
+      "bytes": 49
+    },
+    {
+      "name": "cpuid_max_basic",
+      "offset": 88,
+      "bytes": 4
+    },
+    {
+      "name": "cpuid_max_extended",
+      "offset": 92,
+      "bytes": 4
+    },
+    {
+      "name": "cpuid_signature",
+      "offset": 96,
+      "bytes": 4
+    },
+    {
+      "name": "e820_physical_address",
+      "offset": 100,
+      "bytes": 4
+    },
+    {
+      "name": "e820_count",
+      "offset": 104,
+      "bytes": 2
+    },
+    {
+      "name": "e820_stride",
+      "offset": 106,
+      "bytes": 2
+    },
+    {
+      "name": "e820_status",
+      "offset": 108,
+      "bytes": 2
+    },
+    {
+      "name": "firmware_usable_bytes",
+      "offset": 112,
+      "bytes": 8
+    },
+    {
+      "name": "available_after_boot_reservation_bytes",
+      "offset": 120,
+      "bytes": 8
+    }
+  ],
+  "flags": {
+    "vendor_valid": 1,
+    "brand_valid": 2,
+    "e820_complete": 4,
+    "e820_present": 8,
+    "ram_accounting_valid": 16
+  }
+}

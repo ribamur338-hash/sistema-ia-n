@@ -1,0 +1,30 @@
+Programa QBASIC: Tabla del 7	escriba la tabla de multiplicar del 7 del 1 al 10, una linea por cada una con el formato 7 x 3 = 21 (sin espacios al final de la linea)	7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70
+Programa QBASIC: Suma del 1 al 100	calcule la suma de los numeros del 1 al 100 con un bucle FOR y escriba Suma: 5050 (sin espacios de mas)	Suma: 5050
+Programa QBASIC: Factorial con FUNCTION	defina una FUNCTION Fact# (n) recursiva y escriba los factoriales de 0 a 12 con el formato 12! = 479001600, uno por linea	10! = 3628800\n11! = 39916800\n12! = 479001600
+Programa QBASIC: Numeros primos	escriba en una sola linea, separados por un espacio, los numeros primos menores que 50	2 3 5 7 11 13 17 19 23 29 31 37 41 43 47
+Programa QBASIC: Fibonacci	escriba los 15 primeros numeros de Fibonacci (empezando por 1 1) en una linea separados por comas sin espacios	1,1,2,3,5,8,13,21,34,55,89,144,233,377,610
+Programa QBASIC: Invertir cadena	defina una FUNCTION Reves$ (t$) que devuelva el texto al reves usando MID$ y escriba Reves$("QBASIC es facil")	licaf se CISABQ
+Programa QBASIC: Contar vocales	cuente las vocales (mayusculas o minusculas) del texto "Murcielago Y ARBOL" y escriba Vocales: 7	Vocales: 7
+Programa QBASIC: Maximo y minimo con DATA	lea con READ los 8 numeros de una linea DATA 23, -4, 17, 99, 0, 56, -12, 8 y escriba Maximo: 99 y en la linea siguiente Minimo: -12	Maximo: 99\nMinimo: -12
+Programa QBASIC: Ordenar por burbuja	guarde en una matriz los numeros 5 3 9 1 7 2 8, ordenelos de menor a mayor con el metodo de la burbuja (SWAP) y escriba la lista en una linea separada por espacios	1 2 3 5 7 8 9
+Programa QBASIC: Maximo comun divisor	defina una FUNCTION Mcd (a, b) con el algoritmo de Euclides y escriba mcd(48,18) = 6 y en otra linea mcd(1071,462) = 21	mcd(48,18) = 6\nmcd(1071,462) = 21
+Programa QBASIC: Pasar a binario	defina una FUNCTION Binario$ (n) que pase un entero positivo a binario con divisiones entre 2 y escriba los binarios de 5, 10 y 255 separados por un espacio	101 1010 11111111
+Programa QBASIC: Palindromo	defina una FUNCTION EsPalindromo% (t$) que ignore los espacios y las mayusculas y escriba SI o NO para "Anita lava la tina" y para "Hola mundo", uno por linea	SI\nNO
+Programa QBASIC: Media con decimales	calcule la media de 7, 8, 10 y 6 y escriba Media: 7.75 usando PRINT USING con el formato "Media: ##.##"	Media:  7.75
+Programa QBASIC: Notas con SELECT CASE	para las notas 3, 5, 7, 9 y 10 escriba una linea por nota con la nota y su calificacion usando SELECT CASE: 0-4 Suspenso, 5-6 Aprobado, 7-8 Notable, 9-10 Sobresaliente (formato 7 Notable)	3 Suspenso\n5 Aprobado\n7 Notable\n9 Sobresaliente\n10 Sobresaliente
+Programa QBASIC: Triangulo de asteriscos	dibuje con PRINT un triangulo de 5 filas alineado a la izquierda: la primera con un asterisco y cada fila con uno mas (usa STRING$)	*\n**\n***\n****\n*****
+Programa QBASIC: Piramide centrada	dibuje una piramide de 4 filas de asteriscos centrada: la fila i tiene 4-i espacios delante y 2*i-1 asteriscos	   *\n  ***\n *****\n*******
+Programa QBASIC: Registro con TYPE	defina un TYPE Persona con Nombre AS STRING * 10 y Edad AS INTEGER, guarde 3 personas (Ana 34, Luis 19, Eva 52) en una matriz y escriba el nombre de la mayor sin espacios de relleno: Mayor: Eva	Mayor: Eva
+Programa QBASIC: Escribir y leer archivo	escriba en el archivo IA/Lab/prueba_qb.txt tres lineas (uno, dos, tres) con OPEN FOR OUTPUT y PRINT #1, cierrelo, abralo FOR INPUT, lea las lineas con LINE INPUT # hasta EOF y escriba cuantas hay: Lineas: 3	Lineas: 3
+Programa QBASIC: Contar palabras	cuente las palabras del texto "  el   perro  come  pan " (separadas por uno o varios espacios) y escriba Palabras: 4	Palabras: 4
+Programa QBASIC: Cifrado Cesar	defina una FUNCTION Cesar$ (t$, k) que desplace las letras mayusculas k posiciones (Z vuelve a A, lo demas igual) y escriba Cesar$("HOLA ZETA", 3)	KROD CHWD
+Programa QBASIC: Matriz traspuesta	guarde la matriz de 2 filas y 3 columnas 1 2 3 / 4 5 6 en DIM m(1 TO 2, 1 TO 3), calcule su traspuesta y escribala fila a fila con los numeros separados por un espacio	1 4\n2 5\n3 6
+Programa QBASIC: Busqueda binaria	en la matriz ordenada 2 5 8 12 16 23 38 56 72 91 busque con busqueda binaria el 23 y el 40 y escriba 23 en la posicion 6 y 40 no esta, uno por linea	23 en la posicion 6\n40 no esta
+Programa QBASIC: Torres de Hanoi	con una SUB recursiva Hanoi (n, de$, a$, por$) cuente los movimientos para 10 discos y escriba Movimientos: 1023	Movimientos: 1023
+Programa QBASIC: Numeros romanos	defina una FUNCTION Romano$ (n) que pase un numero de 1 a 3999 a numeros romanos y escriba los de 4, 9, 14, 1994 y 2024 separados por un espacio	IV IX XIV MCMXCIV MMXXIV
+Programa QBASIC: Criba de Eratostenes	con la criba de Eratostenes en una matriz de 1 a 1000 cuente los primos menores o iguales que 1000 y escriba Primos: 168	Primos: 168
+Programa QBASIC: Mayusculas de cada palabra	defina una FUNCTION Titulo$ (t$) que ponga en mayuscula la primera letra de cada palabra y el resto en minuscula, y escriba Titulo$("el GRAN libro de QBASIC")	El Gran Libro De Qbasic
+Programa QBASIC: Errores con ON ERROR	intente dividir 10 entre 0 dentro de un programa con ON ERROR GOTO Fallo; en Fallo escriba Error numero 11 (con ERR) y siga con RESUME NEXT; al final escriba Fin	Error numero 11\nFin
+Programa QBASIC: Cuadrado magico	compruebe si la matriz 3x3 2 7 6 / 9 5 1 / 4 3 8 es un cuadrado magico (filas, columnas y diagonales suman lo mismo) y escriba Magico: 15	Magico: 15
+Programa QBASIC: Quicksort recursivo	ordene con una SUB recursiva Quick (a(), lo, hi) la matriz 33 10 55 71 29 3 18 42 y escriba la lista ordenada separada por espacios	3 10 18 29 33 42 55 71
+Programa QBASIC: Contar letras	cuente cuantas veces sale cada letra en "BANANA" y escriba en una linea solo las letras que salen, en orden alfabetico y separadas por un espacio, con el formato A=3	A=3 B=1 N=2

@@ -1,0 +1,15 @@
+<html><head><title>Prueba</title>
+<script>var saludo='Hola desde JavaScript';</script>
+<script src="https://ejemplo.com/externo.js"></script>
+<script type="application/ld+json">{"no":"se ejecuta"}</script>
+</head><body>
+<h1>Pagina de prueba</h1>
+<p><script>document.write('<b>'+saludo+'</b>, son las '+new Date().getHours()+' h');</script></p>
+<noscript><p>Activa JavaScript para ver esta pagina</p></noscript>
+<ul><SCRIPT type="text/javascript">for(var i=1;i<=3;i++)document.write('<li>Elemento '+i+'</li>');</SCRIPT></ul>
+<script>window.addEventListener('load',function(){});localStorage.setItem('a','1');document.getElementById('x');setTimeout(function(){document.write('NO DEBE SALIR')},10);</script>
+<script>esto es un error de sintaxis (</script>
+<p>Fin: <script>document.write(navigator.userAgent)</script></p>
+<script>while(true){}</script>
+<p>Despues del bucle</p>
+</body></html>

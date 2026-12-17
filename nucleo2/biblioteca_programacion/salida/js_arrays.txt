@@ -1,0 +1,19 @@
+JavaScript: arrays (listas), metodos principales	biblioteca
+Crear: [1, 2, 3], Array(5).fill(0), Array.from({length: n}, (_, i) => i).
+Longitud: lista.length. Ultimo: lista[lista.length - 1] o lista.at(-1).
+Anadir/quitar: push (al final), pop, unshift (al principio), shift. splice(i, cuantos) quita en medio.
+Copias sin tocar el original: slice(), [...lista], concat.
+Buscar: includes(x), indexOf(x) (-1 si no esta), find(fn), findIndex(fn), some(fn), every(fn).
+Transformar: map(fn) da otra lista; filter(fn) se queda con los que cumplen; reduce((acum, x) => ..., inicial).
+Unir y partir: lista.join(", "); texto.split(",").
+Ejemplo: const pares = nums.filter(n => n % 2 === 0); const suma = nums.reduce((s, n) => s + n, 0);
+Maximo y minimo: Math.max(...nums), Math.min(...nums) (cuidado: con lista vacia dan -Infinity / Infinity).
+Aplanar: [1, [2, [3]]].flat(Infinity) da [1, 2, 3].
+JavaScript: ordenar con sort	biblioteca
+sort() SIN comparador ordena como texto: [10, 9, 1].sort() da [1, 10, 9]. Para numeros usa siempre comparador:
+nums.sort((a, b) => a - b)   // de menor a mayor
+nums.sort((a, b) => b - a)   // de mayor a menor
+Textos con acentos: palabras.sort((a, b) => a.localeCompare(b)).
+Objetos por campo: personas.sort((a, b) => a.edad - b.edad).
+sort cambia la lista original. Para no tocarla: [...nums].sort((a, b) => a - b).
+Quitar repetidos manteniendo el orden: [...new Set(lista)].

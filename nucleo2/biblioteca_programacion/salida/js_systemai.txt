@@ -1,0 +1,6 @@
+JavaScript en SYSTEM AI: como se ejecuta tu codigo	biblioteca
+En SYSTEM AI el JavaScript se ejecuta con el motor del navegador del propio sistema (QuickJS), sin Internet.
+Lo que escribes con console.log es lo que se ve como resultado. Hay un limite de 1 segundo: un bucle infinito se corta.
+No hay pagina web real (document solo para escribir), ni red (fetch), ni ficheros, ni temporizadores largos.
+Para probar una funcion: escribela y despues llamala con console.log(funcion(datos)).
+Escribe el codigo completo en un bloque ```javascript; se ejecuta solo y el resultado sale debajo.

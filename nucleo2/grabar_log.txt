@@ -1,0 +1,11 @@
+Inicio 11/26/2026 11:56:22
+Disco 1 : USB SanDisk 3.2Gen1, 57.3 GB. Imagen 1359872 bytes.
+Particion de datos FAT32: sector 131072, 30 GB.
+Unidad D: bloqueada y desmontada.
+Unidad E: bloqueada y desmontada.
+Escrito.
+SHA-256 imagen: 922B2D61768C3A9E2EA50D68DB62A07C23D021BED47E10CE7E5D5F236C0924E6
+SHA-256 USB   : 922B2D61768C3A9E2EA50D68DB62A07C23D021BED47E10CE7E5D5F236C0924E6
+VERIFICADO: el USB es identico a la imagen.
+Particion de datos FAT32 intacta (E:).
+Fin 11/26/2026 11:56:24

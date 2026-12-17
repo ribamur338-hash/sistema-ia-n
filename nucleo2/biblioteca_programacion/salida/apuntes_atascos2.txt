@@ -1,0 +1,24 @@
+Apunte: Resolver sudoku (una funcion resolverSudoku(t))	profesor
+Sudoku por vuelta atras: se pasa el tablero a una lista de 81 numeros; se busca la primera casilla con 0, se prueba cada cifra del 1 al 9 que no este ya en su fila, su columna ni su cuadro de 3x3 (cuadro: fila Math.floor(f/3)*3, columna Math.floor(c/3)*3), se pone y se llama otra vez; si no sale, se vuelve a poner 0 y se prueba la siguiente. Al final se devuelven 9 textos de 9 cifras.
+Ejemplo resuelto: una funcion resolverSudoku(t) que reciba 9 textos de 9 cifras (0 es casilla vacia) y devuelva los 9 textos con el sudoku resuelto:
+```javascript
+function resolverSudoku(t){var g=t.join('').split('').map(Number);function ok(p,v){var y=Math.floor(p/9),x=p%9;for(var i=0;i<9;i++){if(g[y*9+i]===v||g[i*9+x]===v)return false;var q=(Math.floor(y/3)*3+Math.floor(i/3))*9+Math.floor(x/3)*3+i%3;if(g[q]===v)return false;}return true;}function f(){var p=g.indexOf(0);if(p<0)return true;for(var v=1;v<=9;v++)if(ok(p,v)){g[p]=v;if(f())return true;g[p]=0;}return false;}f();var r=[];for(var i=0;i<9;i++)r.push(g.slice(i*9,i*9+9).join(''));return r;}
+```
+Apunte: Cache LRU (una clase CacheLRU(capacidad) con poner(clave, valor) y leer(clave) (devuelve el valor o -1); al llenarse quita la clave usada hace mas tiempo (leer o poner cuentan como uso))	profesor
+Cache LRU sin clases dentro de clases (en JavaScript no se puede escribir class dentro de otra class): basta un Map, que guarda las claves en el orden en que se metieron. leer: si no esta, -1; si esta, se borra y se vuelve a meter (asi pasa a ser la mas reciente). poner: si ya estaba se borra; si esta lleno se borra la primera clave (map.keys().next().value); y se mete. Los metodos se llaman poner y leer, en espanol.
+Ejemplo resuelto: una clase CacheLRU(capacidad) con poner(clave, valor) y leer(clave) (devuelve el valor o -1); al llenarse quita la clave usada hace mas tiempo (leer o poner cuentan como uso):
+```javascript
+class CacheLRU{constructor(n){this.n=n;this.m=new Map();}leer(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v;}poner(k,v){this.m.delete(k);this.m.set(k,v);if(this.m.size>this.n)this.m.delete(this.m.keys().next().value);}}
+```
+Apunte: Conjunto disjunto (una clase Conjuntos(n) para los elementos 0 a n-1 con unir(a, b) y juntos(a, b) (true o false si estan en el mismo grupo) y grupos() (cuantos grupos hay))	profesor
+Los metodos tienen que llamarse exactamente unir, juntos y grupos (no union ni find a secas, o la prueba da "not a function"). Cada elemento guarda su padre; raiz(x) sube hasta el que es su propio padre; unir junta las dos raices; juntos compara raices; grupos cuenta cuantos elementos son su propia raiz.
+Ejemplo resuelto: una clase Conjuntos(n) para los elementos 0 a n-1 con unir(a, b) y juntos(a, b) (true o false si estan en el mismo grupo) y grupos() (cuantos grupos hay):
+```javascript
+class Conjuntos{constructor(n){this.p=[];for(var i=0;i<n;i++)this.p.push(i);this.g=n;}raiz(x){while(this.p[x]!==x)x=this.p[x]=this.p[this.p[x]];return x;}unir(a,b){a=this.raiz(a);b=this.raiz(b);if(a!==b){this.p[a]=b;this.g--;}}juntos(a,b){return this.raiz(a)===this.raiz(b);}grupos(){return this.g;}}
+```
+Apunte: Codigo Morse (una funcion aMorse(texto))	profesor
+Morse: primero se parte el texto en palabras por los espacios, cada palabra se pasa letra a letra a Morse y las letras se unen con un espacio; luego las palabras se unen con " / ". No se quitan los espacios antes de partir (si no, se pierde donde acaba cada palabra). Mayusculas y minusculas valen igual: toLowerCase antes.
+Ejemplo resuelto: una funcion aMorse(texto) que pase letras de la A a la Z (mayusculas o minusculas) a Morse, con las letras separadas por un espacio y las palabras por " / ":
+```javascript
+function aMorse(t){var m='.- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --..'.split(' ');return t.toUpperCase().split(' ').map(function(p){return p.split('').map(function(c){return m[c.charCodeAt(0)-65];}).join(' ');}).join(' / ');}
+```

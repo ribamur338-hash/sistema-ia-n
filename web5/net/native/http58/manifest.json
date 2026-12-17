@@ -1,0 +1,26 @@
+{
+  "file_bytes": 16913,
+  "code_bytes": 16849,
+  "entry": 0,
+  "pages": 5,
+  "file_sha256": "5fa306a9b209fb460529bb37976cc4111e1283973a554f77c9ae9b4f726ec151",
+  "code_sha256": "655c85ad563d53fda4005069b9ce26b6e1d6c1f6ea8212beeb4eef2cef371e69",
+  "sources": {
+    "http58_entry.c": "04b5697eacfcaf8fbabe4f8cdae0e61d5885c44eedd6e027dd1892e4065d2ec0",
+    "http47.c": "86da9b5ae19350da88b63a7d02325e19251aa4879466108d6b41c08540e2eeaf",
+    "http47_parse.c": "3e61886228c2c53df5394d2d73a872240e732ba64362f79ee33d97bbf4c95ede",
+    "download57.c": "c9f15cf8885185c3a5ad2d4d2c9f4147e7996f3ff4db9472dbdcebf5dcf840fb",
+    "kernel_buffer.h": "d44e79bc326185910388fa3d4a6b10f2069a3d118cf6cb1f98308f130f7332cc",
+    "http47_internal.h": "f6c596fee6c9a007733d6840b734376352d8202b996e52cb88e2629d8d247f49",
+    "download61_wait.h": "e3f5623dc3b8f06ad9b945a123ed67a26f57cf65f90b5857c27d236b368f76a4",
+    "download62_internal.h": "2802ec1d958742b280efb41b02f9743a8db2b119ed87113b25b3026ab4566f1c",
+    "net44_internal.h": "ce7185b1542b445697436f1aa95d5727abea732a58e9ada36f8d2624f38118c3",
+    "net45_stack.h": "160898d8c614a972c30aeefdd2221deb8fdbee0811d5b7873de55048804682eb",
+    "http58.ld": "cd00a019f965f83bf22cc09678794696ef9f4ae79d5741a48f58d3345000ed83",
+    "../include/http47.h": "bba21897bf5d51372d72f7907f23995e9fb7f378848feba0b95f2e59daad287c",
+    "../include/http58.h": "b0fbf71f6ccd2f3c255e388bcb3db1330b65172305e52109025bb48aafd754d2",
+    "../include/tls50.h": "675d36610843d61d6237cf0e88361013d25e3d75f445ccd9ca8fbd3898f8a5fd",
+    "../include/tcp46.h": "b85871284aea577963360f8eb49400ed96270b0fe53ebebf6aa1ddac97eaef41",
+    "../include/net44.h": "da11914926e044f5b9403311a362e7e1be1255fab86d81cbf55f4d4c238a8e98"
+  }
+}

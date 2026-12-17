@@ -1,0 +1,15 @@
+C: Hola modulo	escriba en la consola la frase Hola desde un modulo	Hola desde un modulo
+C: Suma de 1 a 100	calcule la suma de los numeros del 1 al 100 y escriba el resultado con k->print_dec	5050
+C: Factorial de 10	calcule el factorial de 10 con un bucle y lo escriba	3628800
+C: Fibonacci 30	calcule el numero de Fibonacci 30 (F0=0, F1=1) y lo escriba	832040
+C: Primos hasta 50	escriba los numeros primos menores que 50 separados por un espacio	2 3 5 7 11 13 17 19 23 29 31 37 41 43 47
+C: Cadena al reves	escriba al reves la cadena SYSTEM AI, recorriendola caracter a caracter	IA METSYS
+C: Ordenar	ordene el arreglo {5, 3, 9, 1, 7} de menor a mayor con un algoritmo propio y escriba los numeros separados por un espacio	1 3 5 7 9
+C: Longitud	escriba una funcion propia que cuente las letras de una cadena terminada en cero, la use con la cadena programacion y escriba el resultado	12
+C: Memoria	pida 4 paginas con k->alloc, escriba en ellas los numeros del 0 al 4095 como u32, compruebe que se leen igual, libere la memoria con k->free y escriba OK si todo fue bien	OK
+C: Tiempo	mida con k->ticks lo que tarda k->dormir(200) y escriba OK si pasaron al menos 200 milisegundos	OK
+C: Publicar	publique el nombre prueba.valor con el valor 1234 usando k->publish, lo lea con k->find, escriba el valor leido y luego lo quite publicando 0	1234
+C: Maximo comun divisor	calcule el maximo comun divisor de 1071 y 462 con el algoritmo de Euclides y lo escriba	21
+C: Binario	escriba el numero 37 en binario usando solo k->putc	100101
+C: Contar vocales	cuente las vocales de la frase el sistema operativo propio y escriba el numero	12
+C: Potencia	calcule 2 elevado a 40 con un bucle de multiplicaciones en u64 y lo escriba	1099511627776

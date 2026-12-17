@@ -1,0 +1,24 @@
+Apunte: Camino con pesos (en JavaScript)	profesor
+La trampa: un nodo que solo aparece como vecino (como "D") NO tiene entrada en el grafo, asi que grafo["D"] es undefined y leer grafo["D"][algo] da TypeError. Usa siempre var vecinos = grafo[nodo] || {}; y guarda las distancias en un objeto aparte (dist[nodo]), sin suponer que existe. Dijkstra simple: dist[desde]=0; repite: coge el nodo sin visitar con menor dist, marcalo, y mejora la dist de sus vecinos. Si hasta nunca tiene dist, devuelve -1.
+```javascript
+function caminoMinimo(grafo, desde, hasta) {
+  var dist = {};
+  var visto = {};
+  dist[desde] = 0;
+  while (true) {
+    var nodo = null;
+    for (var k in dist) {
+      if (!visto[k] && (nodo === null || dist[k] < dist[nodo])) nodo = k;
+    }
+    if (nodo === null) break;
+    if (nodo === hasta) return dist[nodo];
+    visto[nodo] = true;
+    var vecinos = grafo[nodo] || {};
+    for (var v in vecinos) {
+      var d = dist[nodo] + vecinos[v];
+      if (dist[v] === undefined || d < dist[v]) dist[v] = d;
+    }
+  }
+  return -1;
+}
+```

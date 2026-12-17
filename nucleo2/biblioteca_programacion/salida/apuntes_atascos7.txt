@@ -1,0 +1,26 @@
+Apunte: Pequeno interprete (en JavaScript)	profesor
+Los registros van en un objeto r, y ese mismo r es lo que se devuelve. El tercer dato puede ser un numero ("2") o un registro ("x"): mira si es numero antes de buscarlo. "salta" mueve i sin el i++ y solo si el registro no es 0; el bucle acaba cuando i se sale de la lista.
+```javascript
+function interpretar(programa) {
+  var r = {};
+  var i = 0;
+  function dato(t) {
+    if (/^-?[0-9]+$/.test(t)) return Number(t);
+    return r[t] || 0;
+  }
+  while (i >= 0 && i < programa.length) {
+    var partes = programa[i].split(' ');
+    var orden = partes[0], x = partes[1], v = partes[2];
+    if (!(x in r)) r[x] = 0;
+    if (orden === 'pon') r[x] = dato(v);
+    else if (orden === 'suma') r[x] = r[x] + dato(v);
+    else if (orden === 'resta') r[x] = r[x] - dato(v);
+    else if (orden === 'salta' && r[x] !== 0) {
+      i = i + dato(v);
+      continue;
+    }
+    i++;
+  }
+  return r;
+}
+```

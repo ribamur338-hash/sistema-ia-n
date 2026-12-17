@@ -1,0 +1,16 @@
+JavaScript: textos (strings)	biblioteca
+Longitud: t.length. Caracter: t[i] o t.charAt(i). Codigo: t.charCodeAt(i); de codigo a letra: String.fromCharCode(97) da "a".
+Mayusculas/minusculas: toUpperCase(), toLowerCase(). Quitar espacios de los lados: trim().
+Buscar: includes("x"), indexOf("x"), startsWith, endsWith. Trozos: slice(inicio, fin), substring.
+Partir y unir: t.split(" ") da palabras; t.split("") da letras; lista.join("").
+Reemplazar todo: t.replaceAll("a", "b") o t.replace(/a/g, "b").
+Repetir y rellenar: "ab".repeat(3); "7".padStart(3, "0") da "007".
+Invertir: t.split("").reverse().join("").
+Palabras de un texto: t.trim().split(/\s+/).filter(p => p.length > 0).
+Los textos no se pueden cambiar en su sitio: cada metodo devuelve un texto nuevo.
+JavaScript: expresiones regulares	biblioteca
+/abc/ busca "abc"; /abc/i sin distinguir mayusculas; /x/g todas las veces.
+\d cifra, \w letra o cifra o _, \s espacio, . cualquier caracter, ^ inicio, $ final.
++ una o mas veces, * cero o mas, ? opcional, {2,4} de 2 a 4 veces, [aeiou] una de esas, [^0-9] cualquiera menos cifras.
+Probar: /^\d+$/.test("123") es true. Encontrar todas: "a1b22".match(/\d+/g) da ["1", "22"] (o null si no hay).
+Contar vocales: (t.match(/[aeiouáéíóú]/gi) || []).length.

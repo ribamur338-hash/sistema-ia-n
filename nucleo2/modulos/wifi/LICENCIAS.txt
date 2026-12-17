@@ -1,0 +1,15 @@
+WIFI.MOD (2026-11-23)
+
+Los archivos de rtw88 (main, mac, fw, phy, efuse, rtw8821c, rtw8821c_table, coex, sec, tx, rx, util, regd,
+sar, bf, ps, usb, mac80211 y sus .h) son el controlador de Realtek para Linux, de
+drivers/net/wireless/realtek/rtw88 (Linux, git.kernel.org), con licencia doble «GPL-2.0 OR BSD-3-Clause»;
+aqui se usan bajo BSD-3-Clause:
+  Copyright(c) 2018-2019 Realtek Corporation. Redistribution and use in source and binary forms, with or
+  without modification, are permitted provided that the conditions of the BSD 3-Clause license are met
+  (keep the copyright notice, this list of conditions and the disclaimer; no endorsement by the authors).
+Cambio hecho: usb.h, RTW_USB_MAX_XMITBUF_SZ 8192 (USB.MOD envia como mucho 8 KiB por transferencia).
+
+rtw8821c_fw.dat es rtw88/rtw8821c_fw.bin de linux-firmware (Realtek), redistribuible segun
+LICENCE.rtlwifi_firmware.txt.
+
+compat.c, compat.h, skb.h, ieee80211.h, wifi.c, wifi.h, crypto.c y crypto.h son de SYSTEM AI.

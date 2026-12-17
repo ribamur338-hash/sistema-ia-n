@@ -1,0 +1,11 @@
+Listas de fabricantes y aparatos, descargadas el 2026-11-09 en el Lenovo.
+
+pci.ids  https://pci-ids.ucw.cz/v2.2/pci.ids  version 2026.11.09  2525 fabricantes
+         sha256 78ad8a9c006924ea1ec7932e481eaa4c85ceb7fd59b8722c8a08e2f24fadf90e
+         Licencia: GPL 2 o posterior, o BSD de 3 clausulas (a eleccion).
+usb.ids  http://www.linux-usb.org/usb.ids  version 2026.06.26  3427 fabricantes
+         sha256 f5a48b0cc8dae1607c2f0bae6b8dc13f2ecef69dbeaeaf34b4be8e280d34dba4
+         Licencia: ver la cabecera del archivo.
+
+Son datos (nombres e identificadores), no codigo. Sirven para que la IA y el sistema
+nombren cualquier aparato y para elegir su controlador.

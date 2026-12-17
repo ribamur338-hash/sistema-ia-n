@@ -1,0 +1,245 @@
+Apunte: Programa QBASIC: Piramide centrada (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. SPACE$(n) da n espacios y STRING$(n, "*") n asteriscos.
+```qbasic
+FOR i = 1 TO 4
+    PRINT SPACE$(4 - i) + STRING$(2 * i - 1, "*")
+NEXT i
+```
+Apunte: Programa QBASIC: Registro con TYPE (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. El TYPE se define antes de usarlo; STRING * 10 rellena con espacios, asi que quitalos con RTRIM$ al escribir.
+```qbasic
+TYPE Persona
+    Nombre AS STRING * 10
+    Edad AS INTEGER
+END TYPE
+DIM p(1 TO 3) AS Persona
+p(1).Nombre = "Ana": p(1).Edad = 34
+p(2).Nombre = "Luis": p(2).Edad = 19
+p(3).Nombre = "Eva": p(3).Edad = 52
+m = 1
+FOR i = 2 TO 3
+    IF p(i).Edad > p(m).Edad THEN m = i
+NEXT i
+PRINT "Mayor: " + RTRIM$(p(m).Nombre)
+```
+Apunte: Programa QBASIC: Escribir y leer archivo (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Cierra con CLOSE #1 antes de abrirlo otra vez; lee con LINE INPUT #1 mientras NOT EOF(1).
+```qbasic
+OPEN "IA/Lab/prueba_qb.txt" FOR OUTPUT AS #1
+PRINT #1, "uno"
+PRINT #1, "dos"
+PRINT #1, "tres"
+CLOSE #1
+OPEN "IA/Lab/prueba_qb.txt" FOR INPUT AS #1
+n = 0
+DO WHILE NOT EOF(1)
+    LINE INPUT #1, l$
+    n = n + 1
+LOOP
+CLOSE #1
+PRINT "Lineas: " + LTRIM$(STR$(n))
+```
+Apunte: Programa QBASIC: Contar palabras (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Una palabra empieza donde hay una letra y antes habia un espacio (o es el principio).
+```qbasic
+t$ = "  el   perro  come  pan "
+n = 0: antes$ = " "
+FOR i = 1 TO LEN(t$)
+    c$ = MID$(t$, i, 1)
+    IF c$ <> " " AND antes$ = " " THEN n = n + 1
+    antes$ = c$
+NEXT i
+PRINT "Palabras: " + LTRIM$(STR$(n))
+```
+Apunte: Programa QBASIC: Cifrado Cesar (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Con MOD 26 la Z vuelve a la A; lo que no es mayuscula se copia igual. La FUNCTION va despues del programa principal, con DECLARE al principio.
+```qbasic
+DECLARE FUNCTION Cesar$ (t$, k)
+PRINT Cesar$("HOLA ZETA", 3)
+END
+
+FUNCTION Cesar$ (t$, k)
+    r$ = ""
+    FOR i = 1 TO LEN(t$)
+        c$ = MID$(t$, i, 1)
+        IF c$ >= "A" AND c$ <= "Z" THEN c$ = CHR$((ASC(c$) - 65 + k) MOD 26 + 65)
+        r$ = r$ + c$
+    NEXT i
+    Cesar$ = r$
+END FUNCTION
+```
+Apunte: Programa QBASIC: Matriz traspuesta (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. La traspuesta t(j, i) = m(i, j); escribe cada fila juntando los numeros en una cadena.
+```qbasic
+DIM m(1 TO 2, 1 TO 3), t(1 TO 3, 1 TO 2)
+k = 1
+FOR i = 1 TO 2: FOR j = 1 TO 3: m(i, j) = k: k = k + 1: NEXT j: NEXT i
+FOR i = 1 TO 2: FOR j = 1 TO 3: t(j, i) = m(i, j): NEXT j: NEXT i
+FOR i = 1 TO 3
+    PRINT LTRIM$(STR$(t(i, 1))) + " " + LTRIM$(STR$(t(i, 2)))
+NEXT i
+```
+Apunte: Programa QBASIC: Busqueda binaria (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Lee los numeros con DATA y READ; la posicion es el indice de 1 a 10. Mitad con division entera: (lo + hi) \ 2.
+```qbasic
+DECLARE FUNCTION Busca% (x)
+DIM SHARED v(1 TO 10)
+FOR i = 1 TO 10: READ v(i): NEXT i
+DATA 2,5,8,12,16,23,38,56,72,91
+FOR k = 1 TO 2
+    READ x
+    p = Busca%(x)
+    IF p THEN PRINT LTRIM$(STR$(x)) + " en la posicion " + LTRIM$(STR$(p)) ELSE PRINT LTRIM$(STR$(x)) + " no esta"
+NEXT k
+DATA 23,40
+END
+
+FUNCTION Busca% (x)
+    lo = 1: hi = 10: Busca% = 0
+    DO WHILE lo <= hi
+        md = (lo + hi) \ 2
+        IF v(md) = x THEN Busca% = md: EXIT FUNCTION
+        IF v(md) < x THEN lo = md + 1 ELSE hi = md - 1
+    LOOP
+END FUNCTION
+```
+Apunte: Programa QBASIC: Torres de Hanoi (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. El contador lo tienen que ver la SUB y el programa: DIM SHARED. Cada llamada mueve n-1, el disco y n-1 otra vez.
+```qbasic
+DECLARE SUB Hanoi (n, de$, a$, por$)
+DIM SHARED mov&
+mov& = 0
+Hanoi 10, "A", "C", "B"
+PRINT "Movimientos: " + LTRIM$(STR$(mov&))
+END
+
+SUB Hanoi (n, de$, a$, por$)
+    IF n = 0 THEN EXIT SUB
+    Hanoi n - 1, de$, por$, a$
+    mov& = mov& + 1
+    Hanoi n - 1, por$, a$, de$
+END SUB
+```
+Apunte: Programa QBASIC: Numeros romanos (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Tabla de valores de mayor a menor con sus letras (incluye 900 CM, 400 CD, 90 XC, 40 XL, 9 IX, 4 IV) y resta mientras quepa. RESTORE mueve la lectura de DATA para todo el programa: lee antes tus numeros.
+```qbasic
+DECLARE FUNCTION Romano$ (n)
+DIM x(1 TO 5)
+FOR i = 1 TO 5: READ x(i): NEXT i
+r$ = ""
+FOR i = 1 TO 5
+    r$ = r$ + Romano$(x(i)) + " "
+NEXT i
+PRINT RTRIM$(r$)
+DATA 4,9,14,1994,2024
+END
+
+FUNCTION Romano$ (n)
+    v = n: s$ = ""
+    RESTORE Valores
+    FOR i = 1 TO 13
+        READ a, l$
+        DO WHILE v >= a: s$ = s$ + l$: v = v - a: LOOP
+    NEXT i
+    Romano$ = s$
+END FUNCTION
+Valores:
+DATA 1000,M,900,CM,500,D,400,CD,100,C,90,XC,50,L,40,XL,10,X,9,IX,5,V,4,IV,1,I
+```
+Apunte: Programa QBASIC: Criba de Eratostenes (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Marca con -1 los posibles y tacha los multiplos desde n*n; luego cuenta.
+```qbasic
+DIM p(1 TO 1000)
+FOR i = 2 TO 1000: p(i) = -1: NEXT i
+FOR i = 2 TO 31
+    IF p(i) THEN FOR j = i * i TO 1000 STEP i: p(j) = 0: NEXT j
+NEXT i
+c = 0
+FOR i = 2 TO 1000: IF p(i) THEN c = c + 1
+NEXT i
+PRINT "Primos: " + LTRIM$(STR$(c))
+```
+Apunte: Programa QBASIC: Mayusculas de cada palabra (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Una linea de QBasic no se puede partir. Usa UCASE$ y LCASE$ letra a letra: mayuscula si antes habia un espacio.
+```qbasic
+DECLARE FUNCTION Titulo$ (t$)
+PRINT Titulo$("el GRAN libro de QBASIC")
+END
+
+FUNCTION Titulo$ (t$)
+    r$ = "": antes$ = " "
+    FOR i = 1 TO LEN(t$)
+        c$ = MID$(t$, i, 1)
+        IF antes$ = " " THEN r$ = r$ + UCASE$(c$) ELSE r$ = r$ + LCASE$(c$)
+        antes$ = c$
+    NEXT i
+    Titulo$ = r$
+END FUNCTION
+```
+Apunte: Programa QBASIC: Errores con ON ERROR (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. El texto es "Error numero 11" sin tilde y con un solo espacio: une con + y LTRIM$(STR$(ERR)). Despues escribe Fin. La etiqueta del error va despues de END.
+```qbasic
+ON ERROR GOTO Fallo
+x = 10 / 0
+PRINT "Fin"
+END
+
+Fallo:
+    PRINT "Error numero " + LTRIM$(STR$(ERR))
+    RESUME NEXT
+```
+Apunte: Programa QBASIC: Cuadrado magico (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. En QBasic 1.1 no se puede partir una linea con _ . Suma en bucles y compara cada suma con la primera fila.
+```qbasic
+DIM m(1 TO 3, 1 TO 3)
+FOR i = 1 TO 3: FOR j = 1 TO 3: READ m(i, j): NEXT j: NEXT i
+DATA 2,7,6,9,5,1,4,3,8
+obj = m(1, 1) + m(1, 2) + m(1, 3): ok = -1
+FOR i = 1 TO 3
+    f = 0: c = 0
+    FOR j = 1 TO 3: f = f + m(i, j): c = c + m(j, i): NEXT j
+    IF f <> obj OR c <> obj THEN ok = 0
+NEXT i
+d1 = m(1, 1) + m(2, 2) + m(3, 3): d2 = m(1, 3) + m(2, 2) + m(3, 1)
+IF d1 <> obj OR d2 <> obj THEN ok = 0
+IF ok THEN PRINT "Magico: " + LTRIM$(STR$(obj)) ELSE PRINT "No es magico"
+```
+Apunte: Programa QBASIC: Quicksort recursivo (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Una matriz se pasa a una SUB con a() y se declara (a(), lo, hi); en QBasic 1.1 no se escribe AS INTEGER en los parametros con sufijo. Recursivo: parte por un pivote y llama a Quick con cada mitad.
+```qbasic
+DECLARE SUB Quick (a(), lo, hi)
+DIM v(1 TO 8)
+FOR i = 1 TO 8: READ v(i): NEXT i
+DATA 33,10,55,71,29,3,18,42
+Quick v(), 1, 8
+r$ = ""
+FOR i = 1 TO 8: r$ = r$ + LTRIM$(STR$(v(i))) + " ": NEXT i
+PRINT RTRIM$(r$)
+END
+
+SUB Quick (a(), lo, hi)
+    IF lo >= hi THEN EXIT SUB
+    p = a(hi): i = lo - 1
+    FOR j = lo TO hi - 1
+        IF a(j) < p THEN i = i + 1: SWAP a(i), a(j)
+    NEXT j
+    SWAP a(i + 1), a(hi)
+    Quick a(), lo, i
+    Quick a(), i + 2, hi
+END SUB
+```
+Apunte: Programa QBASIC: Contar letras (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Guarda y lee con el mismo indice: c(ASC(l$)) al contar y c(i) con i de 65 a 90 al escribir; la letra es CHR$(i).
+```qbasic
+DIM c(65 TO 90)
+t$ = "BANANA"
+FOR i = 1 TO LEN(t$)
+    k = ASC(MID$(t$, i, 1))
+    c(k) = c(k) + 1
+NEXT i
+r$ = ""
+FOR i = 65 TO 90
+    IF c(i) > 0 THEN r$ = r$ + CHR$(i) + "=" + LTRIM$(STR$(c(i))) + " "
+NEXT i
+PRINT RTRIM$(r$)
+```

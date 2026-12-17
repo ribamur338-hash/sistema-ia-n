@@ -1,0 +1,242 @@
+APUNTES AVANZADOS DE QBASIC PARA CODER (Sistema IA Ñ)
+
+Estos apuntes describen el QBASIC de Sistema IA Ñ tal como funciona de verdad:
+todo lo que dicen se ha comprobado con su intérprete. Al final está la
+referencia de todas las palabras. La guía para el usuario, más sencilla, es
+IA/Programacion/qbasic_guia.txt.
+
+== 1. Cómo ejecutar y probar programas
+
+En la consola de Sistema IA Ñ:
+  qbasic correr NOMBRE [ENTRADA] [-t SEGUNDOS]
+    Ejecuta Documentos/NOMBRE.BAS sin pantalla. Lo que escribe PRINT sale
+    por la consola. INPUT y LINE INPUT leen las líneas del archivo ENTRADA
+    (Documentos/ENTRADA); sin él, INPUT da error. El límite por defecto es
+    30 s. Los errores salen como: [Error 53: archivo no encontrado en la
+    linea 6] y el valor devuelto es el número del error (0 = bien).
+  qbasic ver NOMBRE    lo ejecuta en pantalla y espera una tecla.
+  qbasic NOMBRE        lo abre en el editor.
+
+Método recomendado: escribir el programa en Documentos/X.BAS, escribir la
+salida esperada, ejecutar con «qbasic correr X ENTRADA», comparar y
+corregir mirando la línea del error.
+
+Los archivos van en CP437 (la letra de la pantalla): ñ, á, é, í, ó, ú, ü,
+¿, ¡ existen; Á, Í, Ó, Ú no (solo É). Líneas terminadas en CR LF o LF.
+
+== 2. Formato exacto de PRINT
+
+- Un número se escribe con un espacio delante si es positivo (el sitio del
+  signo) y siempre con un espacio detrás:  PRINT "["; 5; "]"  da  [ 5 ]
+- STR$(5) da " 5" (con espacio delante, sin espacio detrás).
+  LTRIM$(STR$(n)) da "5".
+- ; pega lo siguiente. , salta a la columna siguiente múltiplo de 14.
+  ; o , al final de PRINT no cambia de línea.
+- Precisión simple: 7 cifras (1/3 da .3333333); doble: 16 (1#/3 da
+  .3333333333333333). Sin cero delante: .5 se escribe " .5".
+- Números grandes en notación E: 2^31 da 2.147484E+09.
+- PRINT USING "##.##"; 3.14159 da " 3.14". "&" escribe una cadena entera,
+  "!" su primer carácter, "\  \" un ancho fijo, "$$", "**", "," y "^^^^"
+  como en QBasic.
+- Verdadero es -1 y falso 0: PRINT 5 > 3 da -1. NOT 0 = -1.
+
+== 3. Tipos y conversiones
+
+  %  INTEGER  16 bits (-32768..32767). Pasarse da Error 6 desbordamiento.
+  &  LONG     32 bits.
+  !  SINGLE   (por defecto sin sufijo), 7 cifras.
+  #  DOUBLE   16 cifras.
+  $  STRING   hasta 32767 caracteres.
+  DEFINT A-Z al principio hace enteras todas las variables sin sufijo.
+  DIM x AS INTEGER / LONG / SINGLE / DOUBLE / STRING / STRING * n
+  (cadena de longitud fija: se rellena con espacios o se corta).
+
+Redondeos comprobados:
+  CINT(2.5) = 2, CINT(3.5) = 4   (al par más cercano)
+  INT(-2.5) = -3                  (hacia abajo)
+  FIX(-2.5) = -2                  (quita decimales)
+  -7 \ 2 = -3                     (\ trunca hacia cero)
+  -7 MOD 3 = -1, 7 MOD -3 = 1     (el resto lleva el signo del dividendo)
+  Al guardar en un entero se redondea como CINT.
+  VAL("12abc") = 12, VAL("  3.5") = 3.5, VAL("x") = 0.
+  HEX$(255) = "FF", OCT$(8) = "10".
+  Cadenas se comparan por código: "abc" < "abd" y "Z" < "a".
+
+== 4. Estructuras
+
+  IF c THEN ... ELSEIF c THEN ... ELSE ... END IF   (bloque)
+  IF c THEN sentencia ELSE sentencia                (una línea)
+  SELECT CASE x / CASE 1, 3 / CASE 5 TO 9 / CASE IS > 10 / CASE ELSE /
+  END SELECT
+  FOR i = a TO b [STEP s] ... NEXT [i]   (el final se calcula una vez)
+  DO [WHILE|UNTIL c] ... LOOP [WHILE|UNTIL c]
+  WHILE c ... WEND
+  EXIT FOR, EXIT DO, EXIT SUB, EXIT FUNCTION
+  GOTO etiqueta, GOSUB etiqueta ... RETURN
+  Etiquetas: un nombre seguido de dos puntos, o un número de línea.
+  Varias sentencias en una línea con «:».
+
+== 5. Procedimientos
+
+  DECLARE SUB Nombre (a%, b$)
+  DECLARE FUNCTION F# (x#)
+  ...
+  SUB Nombre (a%, b$) ... END SUB
+  FUNCTION F# (x#) ... F# = valor ... END FUNCTION
+
+- Los parámetros se pasan por referencia: si la SUB cambia el parámetro,
+  cambia la variable del que llama. Para pasar por valor, poner el
+  argumento entre paréntesis: CALL S((x)).
+- Matrices como parámetro: SUB Ordena (a() AS INTEGER, n%) y se llama
+  Ordena v(), 10.
+- Variables locales: nuevas en cada llamada (la recursión funciona). STATIC
+  las conserva entre llamadas.
+- DIM SHARED x al principio hace x visible en todas las SUB y FUNCTION.
+- CALL Nombre(a, b) es lo mismo que Nombre a, b.
+- DEF FNx(a) = expresión: función de una línea (forma antigua).
+
+== 6. Matrices y registros
+
+  DIM v(1 TO 100) AS INTEGER, m(10, 10)
+  Sin DIM, una matriz tiene índices 0..10. OPTION BASE 1 cambia el primero.
+  REDIM v(n) cambia el tamaño (borra el contenido). ERASE v vacía.
+  LBOUND(v), UBOUND(v) (y UBOUND(m, 2) para la segunda dimensión).
+  Fuera de rango: Error 9.
+
+  TYPE Punto
+      x AS INTEGER
+      nombre AS STRING * 10
+  END TYPE
+  DIM p AS Punto, lista(50) AS Punto
+  p.x = 3: lista(1).nombre = "ana"
+
+== 7. Cadenas
+
+  LEN, LEFT$, RIGHT$, MID$(a$, p[, n]), INSTR([inicio,] a$, b$), UCASE$,
+  LCASE$, LTRIM$, RTRIM$, STRING$(n, c), SPACE$(n), CHR$, ASC, STR$, VAL,
+  HEX$, OCT$. MID$(a$, p, n) = b$ cambia una parte en su sitio.
+  INSTR(3, "abcabc", "b") = 5. MID$("hola", 2) = "ola".
+  Separar palabras:
+    p = INSTR(s$, " ")
+    DO WHILE p > 0
+        PRINT LEFT$(s$, p - 1)
+        s$ = MID$(s$, p + 1): p = INSTR(s$, " ")
+    LOOP
+    PRINT s$
+
+== 8. Entrada y salida de archivos
+
+  OPEN "datos.txt" FOR OUTPUT|INPUT|APPEND AS #1
+  OPEN "f.dat" FOR RANDOM AS #2 LEN = 20   (registros: GET/PUT, FIELD)
+  OPEN "f.bin" FOR BINARY AS #3            (GET/PUT por bytes, SEEK, LOF)
+  PRINT #1, ...; WRITE #1, a, b$ (con comas y comillas);
+  INPUT #1, a, b$; LINE INPUT #1, l$; EOF(1); LOF(1); FREEFILE; CLOSE.
+  Los nombres sin carpeta van en Documentos/. KILL, NAME ... AS, FILES.
+
+== 9. Errores y su captura
+
+  ON ERROR GOTO etiqueta   ... en la etiqueta: ERR (número), ERL (línea),
+  RESUME (repite), RESUME NEXT (sigue), RESUME etiqueta. ON ERROR GOTO 0
+  desactiva. ERROR n provoca el error n.
+  Números: 5 llamada no válida, 6 desbordamiento, 7 sin memoria,
+  9 subíndice fuera de rango, 11 división por cero, 13 tipos no coinciden,
+  52 número de archivo no válido, 53 archivo no encontrado, 62 fin de
+  archivo, 2 sintaxis.
+
+== 10. Pantalla, gráficos, sonido, teclado (con pantalla)
+
+  SCREEN 0 texto 80x25; SCREEN 1 (320x200, 4 colores); SCREEN 2
+  (640x200); SCREEN 7, 8, 9; SCREEN 12 (640x480, 16 colores); SCREEN 13
+  (320x200, 256 colores). PSET, PRESET, LINE (B, BF, estilo), CIRCLE
+  (arcos y elipses), PAINT, DRAW, POINT, GET/PUT gráficos, VIEW, WINDOW,
+  PALETTE, PCOPY, COLOR, LOCATE, CSRLIN, POS, WIDTH.
+  SOUND f, d (d en 18,2 avos de segundo), BEEP, PLAY "MML".
+  INKEY$ ("" si nada; teclas especiales: CHR$(0) + código), INPUT$(n),
+  SLEEP n, TIMER, ON TIMER(n) GOSUB, ON KEY(n) GOSUB, KEY(n) ON.
+  En «qbasic correr» no hay pantalla ni teclado: INKEY$ da siempre "",
+  así que un bucle que espera una tecla no acaba nunca (se corta a los
+  30 s). Los gráficos y el sonido no dan error, simplemente no se ven.
+
+== 11. Lo que no hace este QBASIC
+
+  POKE, PEEK (da 0), DEF SEG, ENVIRON, IOCTL, TRON, TROFF, STRIG, PEN, COM:
+  se aceptan pero no hacen nada (no hay memoria de DOS ni puertos).
+  CALL ABSOLUTE no existe (da error 8) y CALLS da error 5.
+  Números muy pequeños se escriben sin notación E (.000001).
+
+== 12. Extensiones propias de Sistema IA Ñ
+
+  SHELL "B"    ejecuta Documentos/B.BAS (en otra copia del intérprete, con
+               sus propias variables) y, cuando acaba, sigue este programa.
+               Hasta 4 niveles anidados.
+  RUN "B"      ejecuta B y termina este (como CHAIN "B").
+  LANZAR "B"   abre B en una ventana nueva de QBASIC y este programa sigue
+               a la vez. En «qbasic correr» espera como SHELL.
+  Si B no existe: Error 53. Los programas pueden compartir datos a través
+  de archivos (uno escribe, el otro lee).
+
+== 13. Técnicas útiles
+
+Ordenar (burbuja, n pequeño):
+    FOR i = 1 TO n - 1
+        FOR j = 1 TO n - i
+            IF a(j) > a(j + 1) THEN SWAP a(j), a(j + 1)
+        NEXT j
+    NEXT i
+
+Ordenar rápido (quicksort recursivo):
+    SUB Rapido (a(), izq, der)
+        i = izq: j = der: p = a((izq + der) \ 2)
+        DO WHILE i <= j
+            DO WHILE a(i) < p: i = i + 1: LOOP
+            DO WHILE a(j) > p: j = j - 1: LOOP
+            IF i <= j THEN SWAP a(i), a(j): i = i + 1: j = j - 1
+        LOOP
+        IF izq < j THEN Rapido a(), izq, j
+        IF i < der THEN Rapido a(), i, der
+    END SUB
+
+Búsqueda binaria en a(1..n) ordenada:
+    lo = 1: hi = n: pos = 0
+    DO WHILE lo <= hi AND pos = 0
+        m = (lo + hi) \ 2
+        IF a(m) = x THEN pos = m ELSEIF a(m) < x THEN lo = m + 1 ELSE hi = m - 1
+    LOOP
+
+Número primo:
+    FUNCTION EsPrimo% (n&)
+        EsPrimo% = 0
+        IF n& < 2 THEN EXIT FUNCTION
+        FOR d& = 2 TO SQR(n&)
+            IF n& MOD d& = 0 THEN EXIT FUNCTION
+        NEXT d&
+        EsPrimo% = -1
+    END FUNCTION
+
+Máximo común divisor:
+    FUNCTION Mcd& (a&, b&)
+        DO WHILE b& <> 0: t& = a& MOD b&: a& = b&: b& = t&: LOOP
+        Mcd& = a&
+    END FUNCTION
+  (Cuidado: cambia a& y b& del que llama, porque van por referencia.
+  Llamar con Mcd&((x), (y)) si no se quiere.)
+
+Número a texto sin espacio: LTRIM$(STR$(n)).
+Texto relleno a la derecha: RIGHT$(SPACE$(8) + LTRIM$(STR$(n)), 8).
+Azar reproducible: RANDOMIZE 1 (siempre la misma serie); RANDOMIZE TIMER
+para que cambie. Entero de a a b: INT(RND * (b - a + 1)) + a.
+
+== 14. Errores típicos
+
+  - Olvidar el sufijo: n$ y n son variables distintas.
+  - Usar un entero % para cuentas que pasan de 32767: Error 6. Usar & o #.
+  - Comparar decimales con =: 0.1 + 0.2 = 0.3 puede ser falso; comparar
+    con ABS(a - b) < 1E-6.
+  - Llamar a una FUNCTION sin DECLARE antes de usarla en una expresión.
+  - Poner el código de SUB/FUNCTION en medio del programa principal: van
+    al final.
+  - FOR con STEP negativo y principio menor que el fin: no da ninguna vuelta.
+  - Leer más DATA de las que hay: Error 4.
+  - Abrir para INPUT un archivo que no existe: Error 53.
+
+== REFERENCIA DE TODAS LAS PALABRAS

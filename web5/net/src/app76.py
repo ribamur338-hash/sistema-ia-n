@@ -1,0 +1,60 @@
+# Sistema IA Ñ. Copyright (C) 2026 Roberto Ibañez Murillo.
+# Programado con la ayuda de Codex (OpenAI) y Claude (Anthropic).
+# Software libre: puedes redistribuirlo y modificarlo bajo la Licencia Pública General de GNU, versión 3 o (a tu elección) cualquier versión posterior.
+# Se distribuye SIN NINGUNA GARANTÍA. Texto completo en el archivo LICENSE.
+"""Demand-loaded graphical packages; reuse FAT, isolation, policy and scheduler."""
+import struct
+def app76(c):
+ def e(s,t='application loader ABI1'):c.emit(s,t)
+ def j(op,l):c.ref(op,l,4,l,True)
+ def a(op,addr,tail=b''):c.raw(bytes.fromhex(op)+struct.pack('<I',addr)+tail,'supervisor application state')
+ # SysV RDI=reserved service 1/2/3 (1: intent worker), RSI=8.3 filename. Return 0 or bounded error.
+ c.label('app76_prepare');e('53554154415541564157fafc4989fc4889f7')
+ e('4983fc01');j('0f82','app76_invalid');e('4983fc05');j('0f87','app76_invalid')
+ j('e8','browser_load');e('85c0');j('0f84','app76_file')
+ a('813c25',0x68088,b'BIN\0');j('0f85','app76_invalid')
+ a('488b0425',0x68060);e('4883f820');j('0f82','app76_invalid')
+ e('48b9535953414941505048390c2500000700');j('0f85','app76_invalid')
+ a('813c25',0x70008,struct.pack('<I',0x00200001));j('0f84','app77_header_legacy')
+ a('813c25',0x70008,struct.pack('<I',0x00300002));j('0f85','app76_invalid')
+ e('4883f830');j('0f82','app76_invalid');e('41be30000000');j('e9','app77_header_ready')
+ c.label('app77_header_legacy');e('41be20000000')
+ c.label('app77_header_ready')
+ a('8b0c25',0x7000c);e('85c9');j('0f84','app76_invalid');e('81f9d0ff0000');j('0f87','app76_invalid')
+ e('89ca4c01f24839d0');j('0f85','app76_invalid')
+ for addr in (0x70010,0x7001c):
+  a('833c25',addr,b'\x00');j('0f85','app76_invalid')
+ e('4983fe20');j('0f84','app77_validate_legacy')
+ for addr in (0x70028,0x7002c):
+  a('833c25',addr,b'\x00');j('0f85','app76_invalid')
+ a('833c25',0x70018,b'\x02');j('0f85','app76_invalid');j('e9','app77_hash_start')
+ c.label('app77_validate_legacy');e('81f9fe0f0000');j('0f87','app76_invalid')
+ a('833c25',0x70018,b'\x01');j('0f85','app76_invalid')
+ c.label('app77_hash_start')
+ e('be000007004c01f6b8c59d1c81')
+ c.label('app76_hash');e('0fb61631d069c09301000148ffc6ffc9');j('0f85','app76_hash')
+ a('3b0425',0x70014);j('0f85','app76_invalid')
+ e('4c89e548c1e5064881c500c10000')
+ e('48837d0800');j('0f85','app76_busy');e('48837d1000');j('0f85','app76_busy')
+ e('4c89e048833cc580e5000000');j('0f85','app76_busy')
+ j('e8','pmm_alloc');e('4885c0');j('0f84','app76_oom');e('483d00002000');j('0f83','app76_high')
+ e('4989c54889c731c0b900020000f348ab4c896d1048c745000100000048ff4538')
+ a('48ff0425',0xc028);a('48ff0425',0xc060)
+ e('4c89e74c89ee');j('e8','isolation_prepare');e('85c0');j('0f84','app76_release')
+ e('4983fe20');j('0f84','app77_copy_legacy')
+ e('31ff4c89e6ba300007008b0c250c000700448b042520000700448b0c2524000700');j('e8','memory77_native');e('85c0');j('0f84','app77_code_ready');e('4189c74c89e7');j('e8','services_release');e('4489f8');j('e9','app76_return')
+ c.label('app77_copy_legacy')
+ e('4c89e048c1e006488bb820e40000be20000700');a('8b0c25',0x7000c);e('f3a4')
+ e('4c89e048c1e006488bb820e4000066c787fe0f0000cd80')
+ e('4c89e048c1e006488bb828e40000b8fe0f0080488987f80f0000')
+ c.label('app77_code_ready')
+ e('4c89e7be0200000031d2');j('e8','syscalls_set_policy');e('85c0');j('0f84','app76_release')
+ e('4c89e731f6');j('e8','fastcalls_set_policy');e('85c0');j('0f84','app76_release')
+ e('4c89e731f631d2');j('e8','ipc_set_policy');e('85c0');j('0f84','app76_release')
+ e('4c89e74c89e681ce0000007631d2');j('e8','services_submit');e('85c0');j('0f84','app76_release')
+ e('31c0');j('e9','app76_return')
+ c.label('app76_release');e('4c89e7');j('e8','services_release');j('e9','app76_oom')
+ c.label('app76_high');e('4889c7');j('e8','pmm_free')
+ for label,code in (('app76_oom',4),('app76_busy',3),('app76_invalid',2),('app76_file',1)):
+  c.label(label);e('b8'+struct.pack('<I',code).hex());j('e9','app76_return')
+ c.label('app76_return');e('415f415e415d415c5d5bc3')

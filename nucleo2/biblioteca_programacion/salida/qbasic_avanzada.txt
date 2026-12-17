@@ -1,0 +1,854 @@
+APUNTES AVANZADOS DE QBASIC PARA CODER (SYSTEM AI)
+
+Estos apuntes describen el QBASIC de SYSTEM AI tal como funciona de verdad:
+todo lo que dicen se ha comprobado con su intérprete. Al final está la
+referencia de todas las palabras. La guía para el usuario, más sencilla, es
+IA/Programacion/qbasic_guia.txt.
+
+== 1. Cómo ejecutar y probar programas
+
+En la consola de SYSTEM AI:
+  qbasic correr NOMBRE [ENTRADA] [-t SEGUNDOS]
+    Ejecuta Documentos/NOMBRE.BAS sin pantalla. Lo que escribe PRINT sale
+    por la consola. INPUT y LINE INPUT leen las líneas del archivo ENTRADA
+    (Documentos/ENTRADA); sin él, INPUT da error. El límite por defecto es
+    30 s. Los errores salen como: [Error 53: archivo no encontrado en la
+    linea 6] y el valor devuelto es el número del error (0 = bien).
+  qbasic ver NOMBRE    lo ejecuta en pantalla y espera una tecla.
+  qbasic NOMBRE        lo abre en el editor.
+
+Método recomendado: escribir el programa en Documentos/X.BAS, escribir la
+salida esperada, ejecutar con «qbasic correr X ENTRADA», comparar y
+corregir mirando la línea del error.
+
+Los archivos van en CP437 (la letra de la pantalla): ñ, á, é, í, ó, ú, ü,
+¿, ¡ existen; Á, Í, Ó, Ú no (solo É). Líneas terminadas en CR LF o LF.
+
+== 2. Formato exacto de PRINT
+
+- Un número se escribe con un espacio delante si es positivo (el sitio del
+  signo) y siempre con un espacio detrás:  PRINT "["; 5; "]"  da  [ 5 ]
+- STR$(5) da " 5" (con espacio delante, sin espacio detrás).
+  LTRIM$(STR$(n)) da "5".
+- ; pega lo siguiente. , salta a la columna siguiente múltiplo de 14.
+  ; o , al final de PRINT no cambia de línea.
+- Precisión simple: 7 cifras (1/3 da .3333333); doble: 16 (1#/3 da
+  .3333333333333333). Sin cero delante: .5 se escribe " .5".
+- Números grandes en notación E: 2^31 da 2.147484E+09.
+- PRINT USING "##.##"; 3.14159 da " 3.14". "&" escribe una cadena entera,
+  "!" su primer carácter, "\  \" un ancho fijo, "$$", "**", "," y "^^^^"
+  como en QBasic.
+- Verdadero es -1 y falso 0: PRINT 5 > 3 da -1. NOT 0 = -1.
+
+== 3. Tipos y conversiones
+
+  %  INTEGER  16 bits (-32768..32767). Pasarse da Error 6 desbordamiento.
+  &  LONG     32 bits.
+  !  SINGLE   (por defecto sin sufijo), 7 cifras.
+  #  DOUBLE   16 cifras.
+  $  STRING   hasta 32767 caracteres.
+  DEFINT A-Z al principio hace enteras todas las variables sin sufijo.
+  DIM x AS INTEGER / LONG / SINGLE / DOUBLE / STRING / STRING * n
+  (cadena de longitud fija: se rellena con espacios o se corta).
+
+Redondeos comprobados:
+  CINT(2.5) = 2, CINT(3.5) = 4   (al par más cercano)
+  INT(-2.5) = -3                  (hacia abajo)
+  FIX(-2.5) = -2                  (quita decimales)
+  -7 \ 2 = -3                     (\ trunca hacia cero)
+  -7 MOD 3 = -1, 7 MOD -3 = 1     (el resto lleva el signo del dividendo)
+  Al guardar en un entero se redondea como CINT.
+  VAL("12abc") = 12, VAL("  3.5") = 3.5, VAL("x") = 0.
+  HEX$(255) = "FF", OCT$(8) = "10".
+  Cadenas se comparan por código: "abc" < "abd" y "Z" < "a".
+
+== 4. Estructuras
+
+  IF c THEN ... ELSEIF c THEN ... ELSE ... END IF   (bloque)
+  IF c THEN sentencia ELSE sentencia                (una línea)
+  SELECT CASE x / CASE 1, 3 / CASE 5 TO 9 / CASE IS > 10 / CASE ELSE /
+  END SELECT
+  FOR i = a TO b [STEP s] ... NEXT [i]   (el final se calcula una vez)
+  DO [WHILE|UNTIL c] ... LOOP [WHILE|UNTIL c]
+  WHILE c ... WEND
+  EXIT FOR, EXIT DO, EXIT SUB, EXIT FUNCTION
+  GOTO etiqueta, GOSUB etiqueta ... RETURN
+  Etiquetas: un nombre seguido de dos puntos, o un número de línea.
+  Varias sentencias en una línea con «:».
+
+== 5. Procedimientos
+
+  DECLARE SUB Nombre (a%, b$)
+  DECLARE FUNCTION F# (x#)
+  ...
+  SUB Nombre (a%, b$) ... END SUB
+  FUNCTION F# (x#) ... F# = valor ... END FUNCTION
+
+- Los parámetros se pasan por referencia: si la SUB cambia el parámetro,
+  cambia la variable del que llama. Para pasar por valor, poner el
+  argumento entre paréntesis: CALL S((x)).
+- Matrices como parámetro: SUB Ordena (a() AS INTEGER, n%) y se llama
+  Ordena v(), 10.
+- Variables locales: nuevas en cada llamada (la recursión funciona). STATIC
+  las conserva entre llamadas.
+- DIM SHARED x al principio hace x visible en todas las SUB y FUNCTION.
+- CALL Nombre(a, b) es lo mismo que Nombre a, b.
+- DEF FNx(a) = expresión: función de una línea (forma antigua).
+
+== 6. Matrices y registros
+
+  DIM v(1 TO 100) AS INTEGER, m(10, 10)
+  Sin DIM, una matriz tiene índices 0..10. OPTION BASE 1 cambia el primero.
+  REDIM v(n) cambia el tamaño (borra el contenido). ERASE v vacía.
+  LBOUND(v), UBOUND(v) (y UBOUND(m, 2) para la segunda dimensión).
+  Fuera de rango: Error 9.
+
+  TYPE Punto
+      x AS INTEGER
+      nombre AS STRING * 10
+  END TYPE
+  DIM p AS Punto, lista(50) AS Punto
+  p.x = 3: lista(1).nombre = "ana"
+
+== 7. Cadenas
+
+  LEN, LEFT$, RIGHT$, MID$(a$, p[, n]), INSTR([inicio,] a$, b$), UCASE$,
+  LCASE$, LTRIM$, RTRIM$, STRING$(n, c), SPACE$(n), CHR$, ASC, STR$, VAL,
+  HEX$, OCT$. MID$(a$, p, n) = b$ cambia una parte en su sitio.
+  INSTR(3, "abcabc", "b") = 5. MID$("hola", 2) = "ola".
+  Separar palabras:
+    p = INSTR(s$, " ")
+    DO WHILE p > 0
+        PRINT LEFT$(s$, p - 1)
+        s$ = MID$(s$, p + 1): p = INSTR(s$, " ")
+    LOOP
+    PRINT s$
+
+== 8. Entrada y salida de archivos
+
+  OPEN "datos.txt" FOR OUTPUT|INPUT|APPEND AS #1
+  OPEN "f.dat" FOR RANDOM AS #2 LEN = 20   (registros: GET/PUT, FIELD)
+  OPEN "f.bin" FOR BINARY AS #3            (GET/PUT por bytes, SEEK, LOF)
+  PRINT #1, ...; WRITE #1, a, b$ (con comas y comillas);
+  INPUT #1, a, b$; LINE INPUT #1, l$; EOF(1); LOF(1); FREEFILE; CLOSE.
+  Los nombres sin carpeta van en Documentos/. KILL, NAME ... AS, FILES.
+
+== 9. Errores y su captura
+
+  ON ERROR GOTO etiqueta   ... en la etiqueta: ERR (número), ERL (línea),
+  RESUME (repite), RESUME NEXT (sigue), RESUME etiqueta. ON ERROR GOTO 0
+  desactiva. ERROR n provoca el error n.
+  Números: 5 llamada no válida, 6 desbordamiento, 7 sin memoria,
+  9 subíndice fuera de rango, 11 división por cero, 13 tipos no coinciden,
+  52 número de archivo no válido, 53 archivo no encontrado, 62 fin de
+  archivo, 2 sintaxis.
+
+== 10. Pantalla, gráficos, sonido, teclado (con pantalla)
+
+  SCREEN 0 texto 80x25; SCREEN 1 (320x200, 4 colores); SCREEN 2
+  (640x200); SCREEN 7, 8, 9; SCREEN 12 (640x480, 16 colores); SCREEN 13
+  (320x200, 256 colores). PSET, PRESET, LINE (B, BF, estilo), CIRCLE
+  (arcos y elipses), PAINT, DRAW, POINT, GET/PUT gráficos, VIEW, WINDOW,
+  PALETTE, PCOPY, COLOR, LOCATE, CSRLIN, POS, WIDTH.
+  SOUND f, d (d en 18,2 avos de segundo), BEEP, PLAY "MML".
+  INKEY$ ("" si nada; teclas especiales: CHR$(0) + código), INPUT$(n),
+  SLEEP n, TIMER, ON TIMER(n) GOSUB, ON KEY(n) GOSUB, KEY(n) ON.
+  En «qbasic correr» no hay pantalla ni teclado: INKEY$ da siempre "",
+  así que un bucle que espera una tecla no acaba nunca (se corta a los
+  30 s). Los gráficos y el sonido no dan error, simplemente no se ven.
+
+== 11. Lo que no hace este QBASIC
+
+  POKE, PEEK (da 0), DEF SEG, ENVIRON, IOCTL, TRON, TROFF, STRIG, PEN, COM:
+  se aceptan pero no hacen nada (no hay memoria de DOS ni puertos).
+  CALL ABSOLUTE no existe (da error 8) y CALLS da error 5.
+  Números muy pequeños se escriben sin notación E (.000001).
+
+== 12. Extensiones propias de SYSTEM AI
+
+  SHELL "B"    ejecuta Documentos/B.BAS (en otra copia del intérprete, con
+               sus propias variables) y, cuando acaba, sigue este programa.
+               Hasta 4 niveles anidados.
+  RUN "B"      ejecuta B y termina este (como CHAIN "B").
+  LANZAR "B"   abre B en una ventana nueva de QBASIC y este programa sigue
+               a la vez. En «qbasic correr» espera como SHELL.
+  Si B no existe: Error 53. Los programas pueden compartir datos a través
+  de archivos (uno escribe, el otro lee).
+
+== 13. Técnicas útiles
+
+Ordenar (burbuja, n pequeño):
+    FOR i = 1 TO n - 1
+        FOR j = 1 TO n - i
+            IF a(j) > a(j + 1) THEN SWAP a(j), a(j + 1)
+        NEXT j
+    NEXT i
+
+Ordenar rápido (quicksort recursivo):
+    SUB Rapido (a(), izq, der)
+        i = izq: j = der: p = a((izq + der) \ 2)
+        DO WHILE i <= j
+            DO WHILE a(i) < p: i = i + 1: LOOP
+            DO WHILE a(j) > p: j = j - 1: LOOP
+            IF i <= j THEN SWAP a(i), a(j): i = i + 1: j = j - 1
+        LOOP
+        IF izq < j THEN Rapido a(), izq, j
+        IF i < der THEN Rapido a(), i, der
+    END SUB
+
+Búsqueda binaria en a(1..n) ordenada:
+    lo = 1: hi = n: pos = 0
+    DO WHILE lo <= hi AND pos = 0
+        m = (lo + hi) \ 2
+        IF a(m) = x THEN pos = m ELSEIF a(m) < x THEN lo = m + 1 ELSE hi = m - 1
+    LOOP
+
+Número primo:
+    FUNCTION EsPrimo% (n&)
+        EsPrimo% = 0
+        IF n& < 2 THEN EXIT FUNCTION
+        FOR d& = 2 TO SQR(n&)
+            IF n& MOD d& = 0 THEN EXIT FUNCTION
+        NEXT d&
+        EsPrimo% = -1
+    END FUNCTION
+
+Máximo común divisor:
+    FUNCTION Mcd& (a&, b&)
+        DO WHILE b& <> 0: t& = a& MOD b&: a& = b&: b& = t&: LOOP
+        Mcd& = a&
+    END FUNCTION
+  (Cuidado: cambia a& y b& del que llama, porque van por referencia.
+  Llamar con Mcd&((x), (y)) si no se quiere.)
+
+Número a texto sin espacio: LTRIM$(STR$(n)).
+Texto relleno a la derecha: RIGHT$(SPACE$(8) + LTRIM$(STR$(n)), 8).
+Azar reproducible: RANDOMIZE 1 (siempre la misma serie); RANDOMIZE TIMER
+para que cambie. Entero de a a b: INT(RND * (b - a + 1)) + a.
+
+== 14. Errores típicos
+
+  - Olvidar el sufijo: n$ y n son variables distintas.
+  - Usar un entero % para cuentas que pasan de 32767: Error 6. Usar & o #.
+  - Comparar decimales con =: 0.1 + 0.2 = 0.3 puede ser falso; comparar
+    con ABS(a - b) < 1E-6.
+  - Llamar a una FUNCTION sin DECLARE antes de usarla en una expresión.
+  - Poner el código de SUB/FUNCTION en medio del programa principal: van
+    al final.
+  - FOR con STEP negativo y principio menor que el fin: no da ninguna vuelta.
+  - Leer más DATA de las que hay: Error 4.
+  - Abrir para INPUT un archivo que no existe: Error 53.
+
+== REFERENCIA DE TODAS LAS PALABRAS
+
+--- ABS
+ABS(n)
+Valor absoluto de n.
+Ejemplo: PRINT ABS(-5)   ' 5
+
+--- ASC
+ASC(texto$)
+Codigo (0-255) de la primera letra del texto.
+Ejemplo: PRINT ASC("A")   ' 65
+
+--- ATN
+ATN(n)
+Arcotangente de n, en radianes.
+
+--- BEEP
+BEEP
+Hace sonar un pitido corto.
+
+--- CALL
+CALL nombre [(argumentos)]
+Llama a un procedimiento SUB. Tambien vale: nombre argumentos
+Las variables se pasan por referencia: el SUB puede cambiarlas.
+
+--- CASE
+Ver SELECT CASE.
+
+--- CDBL
+CDBL(n)
+Convierte n a doble precision.
+
+--- CHR$
+CHR$(codigo)
+La letra de ese codigo (0-255).
+Ejemplo: PRINT CHR$(65)   ' A
+
+--- CINT
+CINT(n)
+Redondea n a entero (-32768 a 32767). 2.5 da 2 y 3.5 da 4.
+
+--- CIRCLE
+CIRCLE [STEP](x, y), radio [, color [, inicio [, fin [, aspecto]]]]
+Dibuja un circulo, un arco (inicio y fin en radianes; negativos
+unen con el centro) o una elipse (aspecto).
+
+--- CLEAR
+CLEAR
+Borra todas las variables y cierra los archivos.
+
+--- CLNG
+CLNG(n)
+Redondea n a entero largo (LONG).
+
+--- CLOSE
+CLOSE [[#]n [, [#]n]...]
+Cierra los archivos indicados, o todos si no se dice ninguno.
+
+--- CLS
+CLS [0 | 1 | 2]
+Borra la pantalla. 0 todo, 1 la zona grafica (VIEW), 2 la de texto
+(VIEW PRINT).
+
+--- COLOR
+COLOR [primer plano] [, fondo]
+Texto: COLOR 14, 1 (amarillo sobre azul). 0-15 colores, +16 parpadea.
+SCREEN 1: COLOR fondo, paleta. SCREEN 12 y 13: COLOR color.
+
+--- COMMON
+COMMON [SHARED] variable [, variable]...
+Variables comunes; con SHARED las ven todos los SUB y FUNCTION.
+
+--- CONST
+CONST nombre = valor [, nombre = valor]...
+Define constantes. Ejemplo: CONST PI = 3.14159
+
+--- COS
+COS(angulo)
+Coseno de un angulo en radianes.
+
+--- CSNG
+CSNG(n)
+Convierte n a precision simple.
+
+--- CSRLIN
+CSRLIN
+Fila en la que esta el cursor.
+
+--- CVI
+CVI(t$) CVL(t$) CVS(t$) CVD(t$)
+Convierten texto de 2, 4, 4 u 8 bytes en numero (archivos RANDOM).
+Ver MKI$.
+
+--- DATA
+DATA valor [, valor]...
+Valores para READ. Ejemplo: DATA 10, 20, "hola"
+
+--- DATE$
+DATE$
+La fecha, como "mm-dd-aaaa".
+
+--- DECLARE
+DECLARE SUB nombre (parametros)
+DECLARE FUNCTION nombre (parametros)
+Anuncia un procedimiento (opcional en este QBASIC).
+
+--- DEF
+DEF FNnombre[(parametros)] = expresion
+Define una funcion de una linea. Tambien en varias lineas,
+terminando en END DEF. Ejemplo: DEF FNdoble(x) = x * 2
+
+--- DEFINT
+DEFINT letras  (DEFLNG DEFSNG DEFDBL DEFSTR)
+Tipo por defecto de las variables que empiezan por esas letras.
+Ejemplo: DEFINT A-Z
+
+--- DIM
+DIM [SHARED] variable[(tamano)] [AS tipo] [, ...]
+Crea variables y tablas. Tipos: INTEGER LONG SINGLE DOUBLE STRING
+STRING * n o un TYPE. Ejemplo: DIM nombres$(1 TO 50)
+
+--- DO
+DO [{WHILE | UNTIL} condicion]
+  instrucciones
+LOOP [{WHILE | UNTIL} condicion]
+Repite mientras (WHILE) o hasta que (UNTIL) se cumpla la condicion.
+EXIT DO sale del bucle.
+
+--- DRAW
+DRAW texto$
+Dibuja con ordenes: U D L R E F G H n (mover), M x,y, B (sin pintar),
+N (volver), C color, S escala, A angulo, TA grados, P relleno,borde.
+Ejemplo: DRAW "C14 R50 D50 L50 U50"
+
+--- ELSE
+Ver IF.
+
+--- ELSEIF
+Ver IF.
+
+--- END
+END
+Termina el programa. Tambien cierra bloques: END IF, END SUB,
+END FUNCTION, END SELECT, END TYPE, END DEF.
+
+--- EOF
+EOF(n)
+Verdadero (-1) si se ha llegado al final del archivo n.
+
+--- ERASE
+ERASE tabla [, tabla]...
+Vacia una tabla (o libera una tabla dinamica).
+
+--- ERL
+ERL
+Numero de linea donde ocurrio el ultimo error.
+
+--- ERR
+ERR
+Codigo del ultimo error. Ver ON ERROR.
+
+--- ERROR
+ERROR codigo
+Provoca un error a proposito.
+
+--- EXIT
+EXIT {DO | FOR | SUB | FUNCTION | DEF}
+Sale del bucle o procedimiento.
+
+--- EXP
+EXP(n)
+e elevado a n.
+
+--- FIELD
+FIELD #n, ancho AS var$ [, ancho AS var$]...
+Reparte el registro de un archivo RANDOM en campos. Usar con LSET,
+RSET, GET y PUT.
+
+--- FILES
+FILES ["patron"]
+Muestra los archivos del disco. Ejemplo: FILES "*.BAS"
+
+--- FIX
+FIX(n)
+Parte entera de n, sin redondear. FIX(-2.5) da -2.
+
+--- FOR
+FOR variable = inicio TO fin [STEP paso]
+  instrucciones
+NEXT [variable]
+Repite contando. EXIT FOR sale antes.
+Ejemplo: FOR i = 1 TO 10: PRINT i: NEXT i
+
+--- FREEFILE
+FREEFILE
+El primer numero de archivo libre.
+
+--- FUNCTION
+FUNCTION nombre [(parametros)] [STATIC]
+  ...
+  nombre = resultado
+END FUNCTION
+Define una funcion que devuelve un valor.
+
+--- GET
+GET [#]n [, registro] [, variable]
+Lee un registro de un archivo RANDOM o BINARY.
+GET (x1,y1)-(x2,y2), tabla : guarda un trozo de la pantalla grafica.
+
+--- GOSUB
+GOSUB etiqueta
+Salta a una subrutina; RETURN vuelve.
+
+--- GOTO
+GOTO etiqueta
+Salta a otra linea.
+
+--- HEX$
+HEX$(n)
+El numero en hexadecimal. HEX$(255) da "FF".
+
+--- IF
+IF condicion THEN instrucciones [ELSE instrucciones]
+IF condicion THEN
+  ...
+[ELSEIF condicion THEN
+  ...]
+[ELSE
+  ...]
+END IF
+
+--- INKEY$
+INKEY$
+La tecla pulsada, o "" si no hay ninguna. No espera.
+Las flechas y teclas F dan CHR$(0) + codigo.
+
+--- INPUT
+INPUT [;] ["pregunta" {; | ,}] variable [, variable]...
+Pide datos por teclado. Con ; tras la pregunta se anade "? ".
+INPUT #n, variables lee de un archivo.
+
+--- INPUT$
+INPUT$(n [, [#]archivo])
+Lee n letras del teclado (sin mostrarlas) o de un archivo.
+
+--- INSTR
+INSTR([inicio,] texto$, buscado$)
+Posicion de buscado$ dentro de texto$, o 0.
+
+--- INT
+INT(n)
+El mayor entero que no pasa de n. INT(-2.5) da -3.
+
+--- KEY
+KEY(n) ON | OFF | STOP
+Activa la captura de una tecla para ON KEY(n) GOSUB.
+n: 1-10 F1-F10, 11 arriba, 12 izquierda, 13 derecha, 14 abajo.
+
+--- KILL
+KILL "archivo"
+Borra un archivo del disco.
+
+--- LBOUND
+LBOUND(tabla [, dimension])
+Primer indice de una tabla. Ver UBOUND.
+
+--- LCASE$
+LCASE$(texto$)
+El texto en minusculas.
+
+--- LEFT$
+LEFT$(texto$, n)
+Las n primeras letras.
+
+--- LEN
+LEN(texto$)  o  LEN(variable)
+Longitud del texto, o bytes que ocupa la variable.
+
+--- LET
+[LET] variable = expresion
+Asigna un valor (LET se puede omitir).
+
+--- LINE
+LINE [[STEP](x1,y1)]-[STEP](x2,y2) [, [color] [, [B | BF] [, estilo]]]
+Dibuja una linea; B un rectangulo, BF un rectangulo relleno.
+LINE INPUT ["pregunta";] var$ lee una linea entera.
+
+--- LOC
+LOC(n)
+Posicion actual en el archivo n.
+
+--- LOCATE
+LOCATE [fila] [, columna]
+Coloca el cursor. Filas 1-25, columnas 1-80.
+
+--- LOF
+LOF(n)
+Tamano en bytes del archivo n.
+
+--- LOG
+LOG(n)
+Logaritmo natural de n (n > 0).
+
+--- LOOP
+Ver DO.
+
+--- LSET
+LSET var$ = texto$
+Copia el texto a la izquierda, rellenando con espacios. Ver RSET.
+
+--- LTRIM$
+LTRIM$(texto$)
+Quita los espacios de la izquierda.
+
+--- MID$
+MID$(texto$, inicio [, n])
+Un trozo del texto. Como instruccion, MID$(v$, inicio, n) = t$
+cambia ese trozo.
+
+--- MKI$
+MKI$(n) MKL$(n) MKS$(n) MKD$(n)
+Convierten un numero en texto de 2, 4, 4 u 8 bytes. Ver CVI.
+
+--- MOD
+a MOD b
+Resto de la division entera.
+
+--- NAME
+NAME "viejo" AS "nuevo"
+Cambia el nombre de un archivo.
+
+--- NEXT
+Ver FOR.
+
+--- OCT$
+OCT$(n)
+El numero en octal.
+
+--- ON
+ON ERROR GOTO etiqueta : rutina para los errores (RESUME vuelve).
+ON n GOTO | GOSUB e1, e2... : salta segun el valor de n.
+ON TIMER(segundos) GOSUB etiqueta : cada tantos segundos (TIMER ON).
+ON KEY(n) GOSUB etiqueta : al pulsar una tecla (KEY(n) ON).
+
+--- OPEN
+OPEN "archivo" FOR {INPUT|OUTPUT|APPEND|RANDOM|BINARY} AS #n [LEN=l]
+Abre un archivo. INPUT lee, OUTPUT crea, APPEND anade al final,
+RANDOM por registros, BINARY por bytes.
+
+--- OPTION
+OPTION BASE {0 | 1}
+Primer indice de las tablas.
+
+--- PAINT
+PAINT [STEP](x, y) [, color [, borde]]
+Rellena una zona hasta el color del borde.
+
+--- PALETTE
+PALETTE [atributo, color]
+Cambia el color real de un numero de color. Sin nada, los repone.
+SCREEN 12 y 13: color = azul*65536 + verde*256 + rojo (0-63).
+
+--- PCOPY
+PCOPY origen, destino
+Copia una pagina de pantalla en otra (SCREEN 7, 8, 9).
+
+--- PLAY
+PLAY texto$
+Toca musica: notas A-G (# o + sube, - baja), O octava, < >,
+L duracion, T tempo, P pausa, MB de fondo, MF espera.
+Ejemplo: PLAY "T120 O3 C D E F G"
+
+--- POINT
+POINT(x, y)
+Color del punto. POINT(n) da la posicion grafica actual.
+
+--- POS
+POS(0)
+Columna en la que esta el cursor.
+
+--- PRESET
+PRESET [STEP](x, y) [, color]
+Como PSET, pero de color de fondo si no se da color.
+
+--- PRINT
+PRINT [expresiones] [; | ,]
+Escribe en pantalla. ; junta, , salta a la siguiente columna de 14.
+PRINT USING formato$; valores  (# digitos, . decimales, $$ ** ^^^^)
+PRINT #n, ... escribe en un archivo. ? es lo mismo que PRINT.
+
+--- PSET
+PSET [STEP](x, y) [, color]
+Pinta un punto.
+
+--- PUT
+PUT [#]n [, registro] [, variable] : escribe en un archivo.
+PUT (x, y), tabla [, PSET|PRESET|AND|OR|XOR] : pone en pantalla lo
+guardado con GET.
+
+--- RANDOMIZE
+RANDOMIZE [semilla]  (RANDOMIZE TIMER)
+Cambia la serie de numeros de RND.
+
+--- READ
+READ variable [, variable]...
+Lee valores de las lineas DATA. Ver RESTORE.
+
+--- REDIM
+REDIM [SHARED] tabla(tamano) [AS tipo]
+Cambia el tamano de una tabla (se borra su contenido).
+
+--- REM
+REM comentario   o   ' comentario
+Texto que no se ejecuta.
+
+--- RESTORE
+RESTORE [etiqueta]
+READ vuelve a empezar desde el primer DATA (o desde la etiqueta).
+
+--- RESUME
+RESUME [NEXT | etiqueta]
+Tras un error: repite la instruccion, sigue con la siguiente (NEXT)
+o salta a la etiqueta.
+
+--- RETURN
+RETURN
+Vuelve de un GOSUB.
+
+--- RIGHT$
+RIGHT$(texto$, n)
+Las n ultimas letras.
+
+--- RND
+RND
+Numero al azar entre 0 y 1. Dado: INT(RND * 6) + 1
+
+--- RSET
+RSET var$ = texto$
+Copia el texto a la derecha, rellenando con espacios.
+
+--- RTRIM$
+RTRIM$(texto$)
+Quita los espacios de la derecha.
+
+--- RUN
+RUN
+Empieza el programa de nuevo.
+
+RUN "OTRO"
+Ejecuta el programa OTRO.BAS (en lugar de este).
+
+--- SHELL
+SHELL "OTRO"
+Ejecuta el programa OTRO.BAS y, cuando acaba,
+sigue con este (como llamar a otro programa).
+
+CHAIN "OTRO" hace lo mismo que RUN "OTRO".
+
+--- CHAIN
+CHAIN "OTRO"
+Ejecuta el programa OTRO.BAS en lugar de este
+(igual que RUN "OTRO").
+
+--- LANZAR
+LANZAR "OTRO"   (propio de SYSTEM AI)
+Abre OTRO.BAS en una ventana nueva de QBASIC y
+este programa sigue a la vez.
+Ctrl+Tab pasa de una ventana a otra.
+
+--- SCREEN
+SCREEN modo
+Modo de pantalla: 0 texto; 1 320x200 4 colores; 2 640x200 2;
+7 320x200 16; 8 640x200 16; 9 640x350 16; 11 640x480 2;
+12 640x480 16; 13 320x200 256 colores.
+SCREEN(fila, columna) da la letra que hay en ese sitio.
+
+--- SEEK
+SEEK #n, posicion
+Pone la posicion del archivo. SEEK(n) la devuelve.
+
+--- SELECT
+SELECT CASE expresion
+CASE valor [, valor]  |  CASE a TO b  |  CASE IS > n
+  ...
+CASE ELSE
+  ...
+END SELECT
+
+--- SGN
+SGN(n)
+1 si n es positivo, -1 si es negativo, 0 si es cero.
+
+--- SHARED
+SHARED variable [, variable]...
+Dentro de un SUB o FUNCTION, usa la variable del programa principal.
+
+--- SIN
+SIN(angulo)
+Seno de un angulo en radianes.
+
+--- SLEEP
+SLEEP [segundos]
+Espera esos segundos o hasta que se pulse una tecla.
+
+--- SOUND
+SOUND frecuencia, duracion
+Un sonido. La duracion va en pulsos de reloj (18,2 por segundo).
+
+--- SPACE$
+SPACE$(n)
+Un texto de n espacios.
+
+--- SPC
+SPC(n)
+En PRINT, escribe n espacios.
+
+--- SQR
+SQR(n)
+Raiz cuadrada.
+
+--- STATIC
+STATIC variable [, variable]...
+Variables de un SUB o FUNCTION que conservan su valor entre llamadas.
+
+--- STEP
+Ver FOR, y en graficos: coordenadas relativas al ultimo punto.
+
+--- STOP
+STOP
+Detiene el programa.
+
+--- STR$
+STR$(n)
+El numero como texto (con un espacio delante si es positivo).
+
+--- STRING$
+STRING$(n, letra)
+Un texto con n veces esa letra. STRING$(5, "*") da "*****".
+
+--- SUB
+SUB nombre [(parametros)] [STATIC]
+  ...
+END SUB
+Define un procedimiento. Se llama con: nombre argumentos.
+
+--- SWAP
+SWAP a, b
+Intercambia el valor de dos variables.
+
+--- SYSTEM
+SYSTEM
+Termina el programa.
+
+--- TAB
+TAB(columna)
+En PRINT, salta a esa columna.
+
+--- TAN
+TAN(angulo)
+Tangente de un angulo en radianes.
+
+--- TIME$
+TIME$
+La hora, como "hh:mm:ss".
+
+--- TIMER
+TIMER
+Segundos desde medianoche. Ver ON TIMER.
+
+--- TYPE
+TYPE nombre
+  campo AS tipo
+  ...
+END TYPE
+Define un registro. Ejemplo: DIM p AS Persona : p.edad = 30
+
+--- UBOUND
+UBOUND(tabla [, dimension])
+Ultimo indice de una tabla.
+
+--- UCASE$
+UCASE$(texto$)
+El texto en mayusculas.
+
+--- VAL
+VAL(texto$)
+El numero que hay al principio del texto. VAL("12abc") da 12.
+
+--- VIEW
+VIEW [[SCREEN] (x1,y1)-(x2,y2) [, color [, borde]]]
+Limita el dibujo a un rectangulo.
+VIEW PRINT fila1 TO fila2 limita el texto a esas filas.
+
+--- WEND
+Ver WHILE.
+
+--- WHILE
+WHILE condicion
+  instrucciones
+WEND
+Repite mientras se cumpla la condicion.
+
+--- WIDTH
+WIDTH columnas [, filas]
+Anchura de la pantalla de texto (40 u 80; 25, 43 o 50 filas).
+
+--- WINDOW
+WINDOW [[SCREEN] (x1,y1)-(x2,y2)]
+Coordenadas propias para los graficos (sin SCREEN, y crece hacia arriba).
+
+--- WRITE
+WRITE [#n,] expresiones
+Escribe separando con comas y los textos entre comillas.

@@ -1,0 +1,341 @@
+/* Sistema IA Ñ. Copyright (C) 2026 Roberto Ibañez Murillo.
+ * Programado con la ayuda de Codex (OpenAI) y Claude (Anthropic).
+ * Software libre: puedes redistribuirlo y modificarlo bajo la Licencia Pública General de GNU, versión 3 o (a tu elección) cualquier versión posterior.
+ * Se distribuye SIN NINGUNA GARANTÍA. Texto completo en el archivo LICENSE. */
+/* AUDIO.MOD: sound for the whole system (2026-11-21). Started once ("audio"), it stays in memory and publishes
+ * "audio" (include/audio.h): the Intel HD Audio controller with its codec, a ring the card plays by itself, PCM
+ * from any program, WAV files played in their own task. Console: audio [prueba | tocar NOMBRE | parar | volumen N].
+ * The controller: CORB/RIRB for the codec's verbs, output stream 0 with a 16-entry BDL over a 256 KiB ring.
+ * The codec: every output pin that is connected (line out, speaker, headphones) is joined to a DAC through its
+ * connection list, everything on the way powered and unmuted; all those DACs take stream 1. */
+#include "../../include/kapi.h"
+#include "../../include/disco.h"
+#include "../../include/audio.h"
+#include "../../include/video.h"
+
+const char mod_ayuda[] = "audio [prueba | tocar NOMBRE.wav | parar | volumen N]  El sonido del sistema";
+
+static const struct Kapi *K;
+static struct Audio A;
+static volatile u8 *HD;
+static u32 bdf, iss;
+static volatile u32 *corb; static volatile u64 *rirb; static u32 rirb_rp;
+static u8 *ring; static volatile u64 *bdl; static u32 sd;     /* the stream's registers */
+#define RING 262144u
+#define RATE 48000u
+static volatile u64 abs_read, abs_write, abs_zero; static u32 last_lpib;
+static u32 dacs[8], ndac, out_steps[8];
+
+static void zero(void *p, u64 n) { u8 *d = p; while (n--) *d++ = 0; }
+static void text_to(char *o, u32 cap, const char *s) { u32 n = 0; while (s[n] && n + 1 < cap) { o[n] = s[n]; n++; } o[n] = 0; }
+static u32 append(char *o, u32 n, u32 cap, const char *s) { while (*s && n + 1 < cap) o[n++] = *s++; o[n] = 0; return n; }
+static u32 append_hex(char *o, u32 n, u32 cap, u32 v, int digits) { for (int i = digits - 1; i >= 0 && n + 1 < cap; i--) o[n++] = "0123456789abcdef"[(v >> (i * 4)) & 15]; o[n] = 0; return n; }
+static u32 append_dec(char *o, u32 n, u32 cap, u32 v) { char b[12]; u32 k = 0; do { b[k++] = (char)('0' + v % 10); v /= 10; } while (v); while (k && n + 1 < cap) o[n++] = b[--k]; o[n] = 0; return n; }
+static void fail(const char *s) { text_to(A.error, sizeof A.error, s); }
+static u32 cfg(u32 b, u32 off) { __asm__ volatile("outl %0,%1" :: "a"(0x80000000u | (b << 8) | off), "d"((u16)0xcf8)); u32 v; __asm__ volatile("inl %1,%0" : "=a"(v) : "d"((u16)0xcfc)); return v; }
+static void cfg_w16(u32 b, u32 off, u16 v) { __asm__ volatile("outl %0,%1" :: "a"(0x80000000u | (b << 8) | (off & ~3u)), "d"((u16)0xcf8)); __asm__ volatile("outw %0,%1" :: "a"(v), "d"((u16)(0xcfc + (off & 2)))); }
+static void cfg_w8(u32 b, u32 off, u8 v) { __asm__ volatile("outl %0,%1" :: "a"(0x80000000u | (b << 8) | (off & ~3u)), "d"((u16)0xcf8)); __asm__ volatile("outb %0,%1" :: "a"(v), "d"((u16)(0xcfc + (off & 3)))); }
+static void flush(volatile void *p) { __asm__ volatile("clflush (%0)" :: "r"(p) : "memory"); }
+static u32 answers;
+static u8 r8(u32 r) { return *(volatile u8 *)(HD + r); }
+static u16 r16(u32 r) { return *(volatile u16 *)(HD + r); }
+static u32 r32(u32 r) { return *(volatile u32 *)(HD + r); }
+static void w8(u32 r, u8 v) { *(volatile u8 *)(HD + r) = v; }
+static void w16(u32 r, u16 v) { *(volatile u16 *)(HD + r) = v; }
+static void w32(u32 r, u32 v) { *(volatile u32 *)(HD + r) = v; }
+static void wait_ms(u64 ms) { u64 t = K->ticks(); while (K->ticks() - t < ms) { if (KAPI_HAS(K, dormir)) K->dormir(1); else __asm__ volatile("pause"); } }
+static int until(u32 r, u32 mask, u32 want, u32 bytes) { u64 t = K->ticks(); for (;;) { u32 v = bytes == 1 ? r8(r) : bytes == 2 ? r16(r) : r32(r); if ((v & mask) == want) return 1; if (K->ticks() - t > 100) return 0; __asm__ volatile("pause"); } }
+
+/* ---- The codec's verbs through CORB/RIRB ---- */
+static u32 verb(u32 cad, u32 nid, u32 v, u32 payload) {
+	u32 cmd = cad << 28 | nid << 20 | (v >= 0x100 ? v << 8 | (payload & 0xff) : v << 16 | (payload & 0xffff));
+	u32 wp = (r16(0x48) + 1) & 0xff;
+	corb[wp] = cmd; flush(&corb[wp]); __asm__ volatile("mfence" ::: "memory");
+	w16(0x48, (u16)wp);
+	u64 t = K->ticks();
+	while ((r16(0x58) & 0xff) == rirb_rp) { if (K->ticks() - t > 50) return 0xffffffffu; __asm__ volatile("pause"); }
+	rirb_rp = (rirb_rp + 1) & 0xff;
+	flush(&rirb[rirb_rp]); __asm__ volatile("mfence" ::: "memory");
+	u32 res = (u32)rirb[rirb_rp]; answers++;
+	w8(0x5d, 5);                               /* answer and overrun flags off: the ring goes on */
+	return res;
+}
+static u32 param(u32 cad, u32 nid, u32 p) { return verb(cad, nid, 0xf00, p); }
+
+static int controller_start(u32 nth) {
+	u32 id = 0;
+	/* The NTH HD Audio controller (2026-11-22: the HP has two, the processor's HDMI one first, then the chipset's). */
+	for (u32 s = 0, seen = 0; s < 256 * 8 && !id; s++) { u32 c = cfg(s, 8); if ((c >> 16) == 0x0403 && cfg(s, 0) != 0xffffffffu && seen++ == nth) id = s + 1; }
+	if (!id) { fail("No hay tarjeta de sonido Intel HDA"); return 0; }
+	bdf = id - 1;
+	u32 bar = cfg(bdf, 0x10); u64 base = bar & ~0xfu;
+	if ((bar & 6) == 4) base |= (u64)cfg(bdf, 0x14) << 32;
+	if (!base || (bar & 1)) { fail("La tarjeta de sonido no da sus registros"); return 0; }
+	if (!K->map_uncached(base, 0x4000)) { fail("No se pueden usar los registros de la tarjeta de sonido"); return 0; }
+	HD = (volatile u8 *)base;
+	cfg_w16(bdf, 4, (u16)((cfg(bdf, 4) & 0xffff) | 6));
+	/* Intel: the controller must look through the processor's cache (snoop), as Linux sets it: TCSEL 0 and the
+	 * no-snoop bit of DEVC off (2026-11-21: on the HP the codec's answers never arrived). */
+	if ((cfg(bdf, 0) & 0xffff) == 0x8086) { cfg_w8(bdf, 0x44, (u8)(cfg(bdf, 0x44) & 0xf8)); u32 dv = cfg(bdf, 0x78); cfg_w16(bdf, 0x78, (u16)((dv & 0xffff) & ~0x800u)); }
+	/* Reset: CRST off, then on; the codecs say they are there in STATESTS. */
+	w32(0x08, r32(0x08) & ~1u); if (!until(0x08, 1, 0, 4)) { fail("La tarjeta de sonido no se reinicia"); return 0; }
+	wait_ms(1);
+	w32(0x08, r32(0x08) | 1); if (!until(0x08, 1, 1, 4)) { fail("La tarjeta de sonido no arranca"); return 0; }
+	wait_ms(20);
+	iss = (r16(0x00) >> 8) & 15;
+	/* CORB (256 commands) and RIRB (256 answers), below 4 GiB. */
+	u8 *page = K->alloc(1);
+	if (!page || (u64)page >= 0x100000000ull) { fail("Sin memoria para la tarjeta de sonido"); return 0; }
+	corb = (volatile u32 *)page; rirb = (volatile u64 *)(page + 2048);
+	w8(0x4c, 0); until(0x4c, 2, 0, 1);
+	w32(0x40, (u32)(u64)corb); w32(0x44, 0);
+	if (r8(0x4e) & 0x40) w8(0x4e, 2);
+	w16(0x4a, 0x8000); until(0x4a, 0x8000, 0x8000, 2); w16(0x4a, 0); until(0x4a, 0x8000, 0, 2);
+	w16(0x48, 0);
+	w8(0x4c, 2);
+	w8(0x5c, 0); until(0x5c, 2, 0, 1);
+	w32(0x50, (u32)(u64)rirb); w32(0x54, 0);
+	if (r8(0x5e) & 0x40) w8(0x5e, 2);
+	w16(0x58, 0x8000); rirb_rp = 0;
+	w16(0x5a, 0xff);
+	w8(0x5c, 2);
+	wait_ms(1);
+	return 1;
+}
+
+/* ---- The codec: output pins joined to DACs ---- */
+static u32 conns(u32 cad, u32 nid, u32 *out, u32 cap) {
+	u32 len = param(cad, nid, 0x0e); if (len == 0xffffffffu) return 0;
+	u32 n = len & 0x7f, lng = len & 0x80, k = 0;
+	for (u32 i = 0; i < n && k < cap; i += lng ? 2 : 4) {
+		u32 v = verb(cad, nid, 0xf02, i);
+		for (u32 j = 0; j < (lng ? 2u : 4u) && i + j < n && k < cap; j++) out[k++] = lng ? (v >> (j * 16)) & 0x7fff : (v >> (j * 8)) & 0x7f;
+	}
+	return k;
+}
+static u32 wtype(u32 cad, u32 nid) { return (param(cad, nid, 0x09) >> 20) & 15; }
+static void unmute_out(u32 cad, u32 nid) {
+	u32 caps = param(cad, nid, 0x09);
+	if (caps & 4) { u32 ac = param(cad, nid, 0x12); if (!ac || ac == 0xffffffffu) ac = param(cad, 1, 0x12); verb(cad, nid, 0x3, 0xb000 | (ac & 0x7f)); }
+}
+/* Depth-first from NID towards a DAC (type 0); what is on the way gets selected, powered and unmuted. */
+static int path_to_dac(u32 cad, u32 nid, u32 depth, u32 stream) {
+	u32 t = wtype(cad, nid);
+	verb(cad, nid, 0x705, 0);
+	if (t == 0) {
+		verb(cad, nid, 0x706, stream << 4);
+		verb(cad, nid, 0x2, 0x0011);                  /* 48 kHz, 16 bits, 2 channels */
+		unmute_out(cad, nid);
+		u32 seen = 0; for (u32 i = 0; i < ndac; i++) if (dacs[i] == nid) seen = 1;
+		if (!seen && ndac < 8) { u32 ac = param(cad, nid, 0x12); out_steps[ndac] = (ac >> 8) & 0x7f; dacs[ndac++] = nid; }
+		return 1;
+	}
+	if (depth > 5) return 0;
+	u32 c[32]; u32 n = conns(cad, nid, c, 32);
+	for (u32 i = 0; i < n; i++) {
+		if (path_to_dac(cad, c[i], depth + 1, stream)) {
+			if (t == 2) { u32 caps = param(cad, nid, 0x09); if (caps & 2) verb(cad, nid, 0x3, 0x7000 | i << 8); }   /* mixer: that input on */
+			else if (n > 1) verb(cad, nid, 0x701, i);
+			unmute_out(cad, nid);
+			return 1;
+		}
+	}
+	return 0;
+}
+static u32 n_fg, n_w, n_pin, n_outpin, n_dc;
+static int digital_ok;
+static int codec_start(void) {
+	n_fg = n_w = n_pin = n_outpin = n_dc = 0; ndac = 0;
+	u32 present = r16(0x0e), outs = 0; char *o = A.tarjeta; u32 on = 0;
+	on = append(o, on, 64, "Intel HDA "); on = append_hex(o, on, 64, cfg(bdf, 0) & 0xffff, 4); on = append(o, on, 64, ":"); on = append_hex(o, on, 64, cfg(bdf, 0) >> 16, 4);
+	for (u32 cad = 0; cad < 15; cad++) {
+		if (!(present & (1u << cad))) continue;
+		u32 vid = param(cad, 0, 0x00); if (vid == 0xffffffffu) continue;
+		u32 sub = param(cad, 0, 0x04);
+		for (u32 fg = (sub >> 16) & 0xff, fe = fg + (sub & 0xff); fg < fe; fg++) {
+			if ((param(cad, fg, 0x05) & 0xff) != 1) continue;   /* the audio function group */
+			n_fg++;
+			verb(cad, fg, 0x705, 0); wait_ms(10);
+			u32 ws = param(cad, fg, 0x04);
+			for (u32 w = (ws >> 16) & 0xff, we = w + (ws & 0xff); w < we; w++) {
+				n_w++; if (wtype(cad, w) != 4) continue;
+				n_pin++; u32 pc = param(cad, w, 0x0c); if (!(pc & 0x10)) continue;
+				u32 dc = verb(cad, w, 0xf1c, 0), conn = (dc >> 30) & 3, dev = (dc >> 20) & 15; n_outpin++; n_dc = dc;
+				if (conn == 1 || (dev > 2 && !(digital_ok && (dev == 4 || dev == 5)))) continue;   /* HDMI / S-PDIF only as a last resort */
+				if (!path_to_dac(cad, w, 0, 1)) continue;
+				verb(cad, w, 0x707, dev == 2 ? 0xc0 : 0x40);
+				if (pc & 0x10000) verb(cad, w, 0x70c, 2);
+				unmute_out(cad, w);
+				outs++;
+			}
+		}
+		on = append(o, on, 64, ", codec "); on = append_hex(o, on, 64, vid >> 16, 4); on = append(o, on, 64, ":"); on = append_hex(o, on, 64, vid & 0xffff, 4);
+	}
+	on = append(o, on, 64, ", salidas "); on = append_dec(o, on, 64, outs);
+	if (!outs) { char m[96]; u32 q = 0; q = append(m, q, 96, "Sin salidas: codecs "); q = append_hex(m, q, 96, present, 4); q = append(m, q, 96, " grupos "); q = append_dec(m, q, 96, n_fg); q = append(m, q, 96, " piezas "); q = append_dec(m, q, 96, n_w); q = append(m, q, 96, " patas "); q = append_dec(m, q, 96, n_pin); q = append(m, q, 96, "/"); q = append_dec(m, q, 96, n_outpin); q = append(m, q, 96, " cfg "); q = append_hex(m, q, 96, n_dc, 8); q = append(m, q, 96, " resp "); q = append_dec(m, q, 96, answers); fail(m); return 0; }
+	return 1;
+}
+
+/* ---- The output stream: the ring, played round and round ---- */
+static int stream_start(void) {
+	ring = K->alloc(RING / 4096); bdl = K->alloc(1);
+	if (!ring || !bdl || (u64)ring + RING > 0x100000000ull || (u64)bdl >= 0x100000000ull) { fail("Sin memoria baja para el sonido"); return 0; }
+	for (u32 i = 0; i < 16; i++) { bdl[i * 2] = (u64)ring + i * (RING / 16); bdl[i * 2 + 1] = RING / 16; }
+	sd = 0x80 + iss * 0x20;
+	w8(sd, r8(sd) | 1); until(sd, 1, 1, 1); wait_ms(1); w8(sd, r8(sd) & ~1); until(sd, 1, 0, 1);
+	w32(sd + 0x08, RING); w16(sd + 0x0c, 15); w16(sd + 0x12, 0x0011);
+	w32(sd + 0x18, (u32)(u64)bdl); w32(sd + 0x1c, 0);
+	w8(sd + 2, (u8)(1 << 4));                  /* stream tag 1 */
+	w8(sd, r8(sd) | 2);                        /* run */
+	last_lpib = 0; abs_read = abs_write = abs_zero = 0;
+	return 1;
+}
+/* From the clock, every 2 ms: how far the card has played; what it played becomes silence. */
+static void tick(void) {
+	if (!A.listo) return;
+	u32 p = r32(sd + 4) % RING;
+	u32 d = (p + RING - last_lpib) % RING; last_lpib = p; abs_read += d;
+	while (abs_zero < abs_read) { u32 at = (u32)(abs_zero % RING); u32 k = RING - at; if (k > abs_read - abs_zero) k = (u32)(abs_read - abs_zero); zero(ring + at, k); abs_zero += k; }
+}
+
+/* ---- PCM in: to 48 kHz stereo, into the ring ahead of the card ---- */
+static u32 rs_frac; static short rs_last[2];
+static u32 a_escribir(const short *pcm, u32 frames, u32 rate, u32 ch) {
+	if (!A.listo || !pcm || !rate || ch < 1 || ch > 2) return 0;
+	u64 lead = RATE / 100 * 4;                 /* 10 ms ahead when it had run dry */
+	if (abs_write < abs_read + lead) abs_write = abs_read + lead;
+	if (abs_write - abs_read >= RING - 8192) return 0;
+	u32 vol = A.vol, used = 0; u64 at = abs_write;
+	while (used < frames && at + 4 <= abs_read + RING - 8192) {
+		/* linear: the output sample between input used-1 and used */
+		short l, r; const short *s = pcm + used * ch;
+		u32 f = rs_frac;
+		short sl = s[0], sr = ch == 2 ? s[1] : s[0];
+		l = (short)(rs_last[0] + ((int)(sl - rs_last[0]) * (int)f >> 16));
+		r = (short)(rs_last[1] + ((int)(sr - rs_last[1]) * (int)f >> 16));
+		int L = l * (int)vol / 100, Rr = r * (int)vol / 100;
+		u32 o = (u32)(at % RING); *(short *)(ring + o) = (short)L; *(short *)(ring + o + 2) = (short)Rr; at += 4;
+		rs_frac += (u32)(((u64)rate << 16) / RATE);
+		while (rs_frac >= 65536 && used < frames) { rs_frac -= 65536; rs_last[0] = sl; rs_last[1] = sr; used++; if (used < frames) { s = pcm + used * ch; sl = s[0]; sr = ch == 2 ? s[1] : s[0]; } }
+	}
+	abs_write = at;
+	return used;
+}
+static u32 a_en_cola(void) { return abs_write > abs_read ? (u32)((abs_write - abs_read) / 4 * 1000 / RATE) : 0; }
+static void a_vaciar(void) { abs_write = abs_read; }
+static void a_volumen(u32 pct) { A.vol = pct > 100 ? 100 : pct; }
+
+/* ---- WAV files in their own task ---- */
+static struct Disco *D;
+static volatile u32 play_stop, playing; static char play_name[96];
+static struct Disco *disco(void) { struct Disco *d = (struct Disco *)K->find("disco"); if (!d) { K->run("disco", ""); d = (struct Disco *)K->find("disco"); } return d && d->magic == DISCO_MAGIC ? d : 0; }
+static u32 le32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+static u16 le16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
+static void play_task(void *arg) {
+	(void)arg;
+	u8 *file = 0; u64 pages = 0;
+	D = disco();
+	if (!D || !D->abrir()) { fail("No se abre el disco de datos"); playing = 0; return; }
+	int e = -1; for (u32 i = 0; i < MAX_FILES; i++) { if (!D->dir[i].used) continue; const char *a = D->dir[i].name, *b = play_name; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
+	if (e < 0) { fail("No existe ese archivo de sonido"); D->cerrar(); playing = 0; return; }
+	u64 bytes = D->dir[e].bytes, lba = D->dir[e].lba; pages = (bytes + 4095) / 4096 + 1;
+	file = K->alloc(pages);
+	if (!file) { fail("El archivo de sonido no cabe en la memoria"); D->cerrar(); playing = 0; return; }
+	u64 sec = (bytes + 511) / 512;
+	for (u64 s = 0; s < sec && !play_stop; s += 128) { u32 c = sec - s > 128 ? 128 : (u32)(sec - s); if (!D->leer(lba + s, file + s * 512, c)) { fail("Error de lectura del archivo de sonido"); bytes = 0; break; } }
+	D->cerrar();
+	/* RIFF/WAVE: fmt (PCM, channels, rate, bits) and data. */
+	u32 ch = 0, rate = 0, bits = 0; const u8 *data = 0; u64 dlen = 0;
+	if (bytes >= 44 && le32(file) == 0x46464952 && le32(file + 8) == 0x45564157) {
+		for (u64 at = 12; at + 8 <= bytes;) {
+			u32 id = le32(file + at), n = le32(file + at + 4);
+			if (id == 0x20746d66 && n >= 16) { if (le16(file + at + 8) == 1) { ch = le16(file + at + 10); rate = le32(file + at + 12); bits = le16(file + at + 22); } }
+			else if (id == 0x61746164) { data = file + at + 8; dlen = n; if (at + 8 + dlen > bytes) dlen = bytes - at - 8; break; }
+			at += 8 + n + (n & 1);
+		}
+	}
+	if (!data || !rate || (ch != 1 && ch != 2) || (bits != 8 && bits != 16)) { fail("No es un WAV de 8 o 16 bits que se pueda tocar"); K->free(file, pages); playing = 0; return; }
+	u32 fb = ch * bits / 8; u64 frames = dlen / fb, done = 0;
+	A.total_ms = (u32)(frames * 1000 / rate); A.pos_ms = 0;
+	static short tmp[4096];
+	while (done < frames && !play_stop) {
+		u32 n = frames - done > 2048 / ch ? 2048 / ch : (u32)(frames - done);
+		if (bits == 16) { const short *s = (const short *)(data + done * fb); for (u32 i = 0; i < n * ch; i++) tmp[i] = s[i]; }
+		else { const u8 *s = data + done * fb; for (u32 i = 0; i < n * ch; i++) tmp[i] = (short)(((int)s[i] - 128) << 8); }
+		u32 off = 0;
+		while (off < n && !play_stop) { u32 k = a_escribir(tmp + off * ch, n - off, rate, ch); off += k; if (k < n - off || !k) K->dormir(20); }
+		done += off; A.pos_ms = (u32)(done * 1000 / rate);
+	}
+	while (!play_stop && a_en_cola()) K->dormir(20);
+	if (play_stop) a_vaciar();
+	K->free(file, pages);
+	playing = 0; A.pos_ms = 0;
+}
+/* MP3, OGG, FLAC, AAC/M4A, Opus...: VIDEO.MOD's FFmpeg decodes them and sends the sound back here (2026-11-22;
+ * one decoder for the whole system). */
+static struct Video *VS; static u32 via_video;
+static int is_wav(const char *n) { u32 k = 0; while (n[k]) k++; return k > 4 && n[k - 4] == '.' && (n[k - 3] | 32) == 'w' && (n[k - 2] | 32) == 'a' && (n[k - 1] | 32) == 'v'; }
+static int a_tocar(const char *nombre) {
+	if (!A.listo) return 0;
+	if (via_video && VS) { VS->parar(); via_video = 0; }
+	if (!is_wav(nombre)) {
+		if (playing) { play_stop = 1; while (playing) K->dormir(5); }
+		VS = (struct Video *)K->find("video"); if (!VS) { K->run("video", ""); VS = (struct Video *)K->find("video"); }
+		if (!VS || VS->magic != VIDEO_MAGIC) { fail("Para este formato hace falta VIDEO.MOD"); return 0; }
+		A.error[0] = 0; A.pos_ms = A.total_ms = 0;
+		if (!VS->tocar(nombre, 0, 0, 0, 0)) { text_to(A.error, sizeof A.error, VS->error); return 0; }
+		via_video = 1; return 1;
+	}
+	if (playing) { play_stop = 1; while (playing) K->dormir(5); }
+	text_to(play_name, sizeof play_name, nombre); play_stop = 0; playing = 1; A.error[0] = 0;
+	if (K->tarea(play_task, 0, 16) < 0) { playing = 0; fail("No hay sitio para otra tarea"); return 0; }
+	return 1;
+}
+static void a_parar(void) { if (via_video && VS) { VS->parar(); via_video = 0; } if (playing) { play_stop = 1; while (playing) K->dormir(5); } a_vaciar(); }
+static u32 a_sonando(void) {
+	if (via_video && VS) { u32 s = VS->sonando(); A.pos_ms = VS->pos_ms; A.total_ms = VS->total_ms; if (!s) { via_video = 0; if (VS->error[0]) text_to(A.error, sizeof A.error, VS->error); } return s; }
+	return playing;
+}
+
+/* A test tone: 440 Hz for 2 seconds, through the same door as everybody. */
+static void tone(struct Audio *a) {
+	static short t[960 * 2]; u32 ph = 0;
+	for (u32 blk = 0; blk < 100; blk++) {
+		for (u32 i = 0; i < 960; i++) { u32 p = ph % 109; int v = p < 55 ? (int)p * 600 - 16000 : (int)(109 - p) * 600 - 16000; t[i * 2] = t[i * 2 + 1] = (short)(v / 2); ph++; }
+		u32 off = 0; while (off < 960) { off += a->escribir(t + off * 2, 960 - off, RATE, 2); if (off < 960) K->dormir(5); }
+	}
+}
+
+static int start(void) {
+	if (A.magic == AUDIO_MAGIC) return A.listo;
+	zero(&A, sizeof A); A.magic = AUDIO_MAGIC; A.version = 1; A.vol = 80;
+	A.escribir = a_escribir; A.en_cola = a_en_cola; A.vaciar = a_vaciar; A.volumen = a_volumen; A.tocar = a_tocar; A.parar = a_parar; A.sonando = a_sonando;
+	/* The speakers and headphones first, on any controller; HDMI only if there is nothing else. */
+	for (digital_ok = 0; digital_ok < 2 && !A.listo; digital_ok++)
+		for (u32 nth = 0; nth < 4 && !A.listo; nth++) {
+			if (!controller_start(nth)) break;
+			if (codec_start() && stream_start()) { A.listo = 1; A.error[0] = 0; K->timer_add(tick, 2); }
+		}
+	K->publish("audio", (u64)&A);
+	K->keep();
+	return A.listo;
+}
+u64 reproductor(const struct Kapi *k);
+static int word(const char **p, const char *w) { const char *s = *p; while (*w) if (*s++ != *w++) return 0; if (*s && *s != ' ') return 0; while (*s == ' ') s++; *p = s; return 1; }
+
+u64 mod_main(const struct Kapi *k, const char *args) {
+	K = k;
+	if (!KAPI_HAS(k, tarea_fin)) { k->print("AUDIO necesita el nucleo con tareas.\n"); return 1; }
+	struct Audio *a = (struct Audio *)k->find("audio");
+	if (!a) { start(); a = &A; }
+	const char *s = args ? args : ""; while (*s == ' ') s++;
+	if (word(&s, "lama")) return reproductor(k);
+	if (!*s) { k->print(a->listo ? "Sonido: " : "Sonido: no disponible: "); k->print(a->listo ? a->tarjeta : a->error); k->print("\n"); return 0; }
+	if (!a->listo) { k->print("Sonido: no disponible: "); k->print(a->error); k->print("\n"); return 0; }
+	if (word(&s, "prueba")) { k->print("Sonido: tono de 440 Hz durante 2 s\n"); tone(a); return 0; }
+	if (word(&s, "tocar")) { if (!*s) { k->print("Uso: audio tocar NOMBRE.wav\n"); return 0; } if (a->tocar(s)) k->print("Sonando (audio parar lo detiene)\n"); else { k->print("Sonido: "); k->print(a->error); k->print("\n"); } return 0; }
+	if (word(&s, "parar")) { a->parar(); return 0; }
+	if (word(&s, "volumen")) { u32 v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + (u32)(*s++ - '0'); a->volumen(v); return 0; }
+	k->print("Uso: audio [prueba | tocar NOMBRE.wav | parar | volumen N]\n");
+	return 0;
+}

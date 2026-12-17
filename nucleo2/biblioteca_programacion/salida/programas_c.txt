@@ -1,0 +1,30 @@
+Programa C: Hola	escriba en una linea "Hola desde C"	Hola desde C
+Programa C: Tabla del 7	escriba la tabla de multiplicar del 7 del 1 al 10, una linea por numero con la forma "7 x 3 = 21"	7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70
+Programa C: Suma de pares	sume los numeros pares del 1 al 1000 y escriba "Suma: " y el resultado	Suma: 250500
+Programa C: Factorial con long long	calcule el factorial de 20 con unsigned long long y escriba "20! = " y el resultado	20! = 2432902008176640000
+Programa C: Primos con criba	use la criba de Eratostenes para escribir en una linea, separados por un espacio, los primos menores que 60	2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59
+Programa C: Invertir cadena	invierta en el sitio (sin otra cadena) el texto "SYSTEM AI" guardado en un char[] y lo escriba	IA METSYS
+Programa C: Contar vocales	cuente las vocales (sin importar mayusculas) del texto "Programar en C es Divertido" y escriba "Vocales: " y el numero	Vocales: 9
+Programa C: Ordenar con qsort	ordene con qsort de stdlib.h la lista {42, 7, 19, 3, 88, 21, 5} de menor a mayor y la escriba en una linea separada por espacios	3 5 7 19 21 42 88
+Programa C: Burbuja	ordene con el metodo de la burbuja, escrito por ti, la lista {9, 4, 7, 1, 8, 2} de mayor a menor y la escriba en una linea separada por espacios	9 8 7 4 2 1
+Programa C: Estructura de alumnos	defina una struct con nombre y nota, guarde Ana 7.5, Luis 9.25 y Marta 8 en un array y escriba "Mejor: " con el nombre de la nota mas alta y su nota con dos decimales	Mejor: Luis 9.25
+Programa C: Lista enlazada	cree con malloc una lista enlazada con los numeros del 1 al 5 metiendo cada uno al principio, la recorra escribiendo los numeros en una linea separados por espacios y libere todos los nodos	5 4 3 2 1
+Programa C: Matriz por matriz	multiplique la matriz 2x3 {{1,2,3},{4,5,6}} por la 3x2 {{7,8},{9,10},{11,12}} y escriba el resultado 2x2, una fila por linea con los numeros separados por un espacio	58 64\n139 154
+Programa C: Fibonacci con memoria dinamica	reserve con malloc un array de 50 unsigned long long, lo llene con la serie de Fibonacci (0, 1, 1, 2...) y escriba "F(49) = " y el ultimo, y luego libere la memoria	F(49) = 7778742049
+Programa C: Palindromo	diga si "Anita lava la tina" es palindromo sin contar espacios ni mayusculas, escribiendo "si es palindromo" o "no es palindromo"	si es palindromo
+Programa C: Maximo comun divisor	escriba una funcion mcd recursiva con el algoritmo de Euclides y escriba "mcd(1071, 462) = " y el resultado	mcd(1071, 462) = 21
+Programa C: Binario	escriba el numero 2025 en binario, sin ceros a la izquierda, usando operaciones de bits	11111101001
+Programa C: Contar palabras	cuente las palabras del texto "  el  sistema   escribe   en C  " (las separan uno o mas espacios) y escriba "Palabras: " y el numero	Palabras: 5
+Programa C: Raiz cuadrada por Newton	calcule la raiz cuadrada de 2 con el metodo de Newton (sin math.h), 20 iteraciones empezando en 1, y escriba "raiz(2) = " con 6 decimales	raiz(2) = 1.414214
+Programa C: Puntero a funcion	tenga dos funciones suma y resta de dos int, las guarde en un array de punteros a funcion y escriba en dos lineas "suma: " y "resta: " con el resultado de aplicarlas a 12 y 5	suma: 17\nresta: 7
+Programa C: Escribir y leer archivo	escriba en el archivo "prueba_c.txt" tres lineas "linea 1", "linea 2" y "linea 3" con fopen y fprintf, lo cierre, lo vuelva a abrir para leer, cuente las lineas con fgets y escriba "Leidas: " y el numero	Leidas: 3
+Programa C: Pila con array	implemente una pila de int con un array y las funciones meter y sacar, meta 10, 20 y 30, saque dos y escriba en una linea lo sacado separado por un espacio	30 20
+Programa C: Busqueda binaria	busque con busqueda binaria escrita por ti el 37 en el array ordenado {2, 5, 8, 12, 16, 23, 37, 56, 72, 91} y escriba "Posicion: " y su posicion empezando en 0	Posicion: 6
+Programa C: Cifrado Cesar en C	cifre el texto "Hola Mundo" desplazando cada letra 3 posiciones (la z vuelve a la a, respetando mayusculas y dejando igual lo que no es letra) y lo escriba	Krod Pxqgr
+Programa C: Frecuencia de letras	cuente cuantas veces sale cada letra minuscula en "abracadabra" y escriba solo las que salen, en orden alfabetico, como "a:5 b:2 c:1 d:1 r:2"	a:5 b:2 c:1 d:1 r:2
+Programa C: Cadena con sprintf	forme con snprintf en un char[64] el texto "Coder tiene 3 anios y 2 meses" a partir de una cadena "Coder" y los enteros 3 y 2, y lo escriba con puts	Coder tiene 3 anios y 2 meses
+Programa C: Torres de Hanoi en C	resuelva con una funcion recursiva las Torres de Hanoi con 3 discos de la torre A a la C (usando B), escriba cada movimiento como "A -> C" en su linea y al final "Movimientos: " y cuantos	A -> C\nA -> B\nC -> B\nA -> C\nB -> A\nB -> C\nA -> C\nMovimientos: 7
+Programa C: Union y bits	use una union de un unsigned int y un array de 4 unsigned char para escribir en hexadecimal (dos cifras minusculas, separados por un espacio) los 4 bytes de 0x12345678 tal como estan en memoria (x86 es little endian)	78 56 34 12
+Programa C: Ocho reinas en C	cuente con vuelta atras cuantas soluciones tiene el problema de las 8 reinas y escriba "Soluciones: " y el numero	Soluciones: 92
+Programa C: Media y desviacion	calcule con math.h la media y la desviacion tipica (dividiendo entre n) de {2, 4, 4, 4, 5, 5, 7, 9} y escriba "media=5.00 desviacion=2.00" con dos decimales	media=5.00 desviacion=2.00
+Programa C: Tabla hash	implemente una tabla hash de 16 cubetas con listas enlazadas (clave texto, valor int, malloc y strcmp), guarde uno=1, dos=2, tres=3 y cuatro=4, busque "tres" y "cinco" y escriba "tres=3" y "cinco no esta" en dos lineas, liberando la memoria al final	tres=3\ncinco no esta

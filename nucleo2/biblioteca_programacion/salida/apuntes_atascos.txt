@@ -1,0 +1,42 @@
+Apunte: Base 64 (una funcion aBase64(texto))	profesor
+Base64 codifica de 3 en 3 bytes: los 24 bits se parten en 4 grupos de 6 bits, cada uno es un indice en el alfabeto ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/. Si al final quedan 1 o 2 bytes, se completan con ceros y se ponen = por cada byte que faltaba (Hola -> SG9sYQ==, ab -> YWI=). El texto vacio da texto vacio.
+Ejemplo resuelto: una funcion aBase64(texto) que codifique en Base64 un texto de caracteres ASCII, sin usar btoa ni Buffer:
+```javascript
+function aBase64(t){var a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',r='';for(var i=0;i<t.length;i+=3){var n=(t.charCodeAt(i)<<16)|((t.charCodeAt(i+1)||0)<<8)|(t.charCodeAt(i+2)||0);r+=a[n>>18&63]+a[n>>12&63]+(i+1<t.length?a[n>>6&63]:'=')+(i+2<t.length?a[n&63]:'=');}return r;}
+```
+Apunte: Desde base 64 (una funcion deBase64(texto))	profesor
+Para decodificar Base64 se quitan los = del final, cada letra se cambia por su indice en el alfabeto (0 a 63) y se juntan de 4 en 4: 24 bits que dan 3 bytes; con 2 o 3 letras al final salen 1 o 2 bytes. Cada byte es un caracter con String.fromCharCode.
+Ejemplo resuelto: una funcion deBase64(texto) que decodifique un texto en Base64 a caracteres ASCII, sin usar atob ni Buffer:
+```javascript
+function deBase64(t){var a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',b=0,n=0,r='';for(var i=0;i<t.length&&t[i]!=='=';i++){b=(b<<6)|a.indexOf(t[i]);n+=6;if(n>=8){n-=8;r+=String.fromCharCode((b>>n)&255);}}return r;}
+```
+Apunte: Numero en palabras (una funcion enPalabras(n))	profesor
+Numeros en espanol sin tildes: del 0 al 29 tienen nombre propio (cero, uno... quince, dieciseis, diecisiete, dieciocho, diecinueve, veinte, veintiuno, veintidos... veintinueve); desde 30 son decena (treinta, cuarenta, cincuenta, sesenta, setenta, ochenta, noventa) y, si la unidad no es cero, " y " y la unidad (35 treinta y cinco, 90 noventa). Lo mas seguro es una lista con los 30 primeros y otra con las decenas; no uses variables sin declarar.
+Ejemplo resuelto: una funcion enPalabras(n) que escriba un numero de 0 a 99 en palabras en espanol sin tildes (por ejemplo 21 es veintiuno, 35 es treinta y cinco, 16 es dieciseis):
+```javascript
+function enPalabras(n){var u=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciseis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidos','veintitres','veinticuatro','veinticinco','veintiseis','veintisiete','veintiocho','veintinueve'],d=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];if(n<30)return u[n];return d[Math.floor(n/10)]+(n%10?' y '+u[n%10]:'');}
+```
+Apunte: Leer URL (una funcion partesURL(url))	profesor
+Partir una URL a mano: protocolo es lo de antes de "://"; despues, el servidor llega hasta la primera "/" o "?" o el final; la ruta va de esa "/" hasta "?" (si no hay ruta, "/"); los parametros son lo de despues de "?", partido por "&" y cada uno por "=". parametros es siempre un objeto, vacio si no hay "?".
+Ejemplo resuelto: una funcion partesURL(url) que devuelva un objeto con protocolo, servidor, ruta (con / al principio, / si no hay) y parametros (objeto con los de despues de ?), sin usar URL:
+```javascript
+function partesURL(u){var m=/^(\w+):\/\/([^\/?]+)([^?]*)(\?(.*))?$/.exec(u),p={};if(m[5])m[5].split('&').forEach(function(kv){var i=kv.indexOf('=');p[kv.slice(0,i)]=kv.slice(i+1);});return {protocolo:m[1],servidor:m[2],ruta:m[3]||'/',parametros:p};}
+```
+Apunte: Justificar texto (una funcion partirLineas(texto, ancho))	profesor
+Partir en lineas: se van poniendo palabras en la linea actual mientras la linea mas un espacio mas la palabra no pase del ancho; si pasa, la linea se guarda y la palabra empieza otra. Una palabra mas larga que el ancho va sola en su linea, sin partirla (partirLineas("hola",2) da ["hola"]). No se guardan lineas vacias.
+Ejemplo resuelto: una funcion partirLineas(texto, ancho) que reparta las palabras en lineas de como mucho ancho caracteres (sin partir palabras, separadas por un espacio) y devuelva la lista de lineas:
+```javascript
+function partirLineas(t,w){var l=[],c='';t.split(/\s+/).filter(Boolean).forEach(function(p){if(c&&(c+' '+p).length>w){l.push(c);c=p;}else c=c?c+' '+p:p;});if(c)l.push(c);return l;}
+```
+Apunte: Quitar tildes (una funcion sinTildes(texto))	profesor
+Quitar tildes sin normalize: se cambia cada letra con tilde o dieresis por su vocal, en minuscula y mayuscula: áàäâ->a, éèëê->e, íìïî->i, óòöô->o, úùüû->u y lo mismo en mayusculas; la ñ y la Ñ se dejan. Una tabla (objeto) de letra a letra y un recorrido del texto bastan.
+Ejemplo resuelto: una funcion sinTildes(texto) que cambie a, e, i, o, u con tilde o dieresis por la vocal sin ella (mayusculas tambien) y deje la enye:
+```javascript
+function sinTildes(t){var a='\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00c1\u00c9\u00cd\u00d3\u00da\u00dc',b='aeiouuAEIOUU';return t.replace(/[\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00c1\u00c9\u00cd\u00d3\u00da\u00dc]/g,function(c){return b[a.indexOf(c)];});}
+```
+Apunte: Juego de la vida (una funcion vida(tablero))	profesor
+Juego de la vida: para cada celda se cuentan sus 8 vecinas vivas (las de fuera del tablero cuentan como muertas). Una viva sigue viva con 2 o 3 vecinas; una muerta nace con exactamente 3. Se calcula todo el tablero nuevo a partir del viejo, sin cambiar el viejo mientras se cuenta, y se devuelve como lista de textos con # y .
+Ejemplo resuelto: una funcion vida(tablero) que reciba una lista de textos con # (viva) y . (muerta) y devuelva el tablero de la siguiente generacion del juego de la vida de Conway (fuera del borde todo esta muerto):
+```javascript
+function vida(t){return t.map(function(f,y){return f.split('').map(function(c,x){var n=0;for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++)if((dy||dx)&&t[y+dy]&&t[y+dy][x+dx]==='#')n++;return n===3||(n===2&&c==='#')?'#':'.';}).join('');});}
+```
