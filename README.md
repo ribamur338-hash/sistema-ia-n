@@ -2,6 +2,10 @@
 
 Sistema operativo propio para PC x86-64: núcleo en ensamblador, módulos en C e inteligencia artificial integrada.
 
+![Pantalla de Inicio](capturas/inicio.png)
+
+![Las lamas: todas las aplicaciones](capturas/lamas.png)
+
 - **Versión:** 1.0, del 17 de diciembre de 2026: la primera que se reparte con licencia libre. Las siguientes serán 1.1, 1.2… para mejoras y 2.0 para cambios grandes.
 - **Autor:** Roberto Ibañez Murillo, con la ayuda de Codex (OpenAI) y Claude (Anthropic). Ver `AUTORES.md`.
 - **Licencia:** GNU GPL versión 3 o posterior. Ver `LICENSE`. Las piezas de otros autores, en `TERCEROS.md`.
