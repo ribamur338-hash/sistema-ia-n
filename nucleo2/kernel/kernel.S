@@ -403,6 +403,86 @@ k_map_uncached:
 3:	xorl %eax, %eax
 	ret
 
+/* k_mapear: RDI = physical address, RSI = bytes of device registers; RAX = the address to use, 0 if it cannot.
+ * 2026-12-18 (other PCs): UEFI puts devices above the RAM the kernel maps (0xC000000000...). What is inside the map
+ * stays where it is, as k_map_uncached leaves it (the HP: always); the rest gets 2 MiB slots of a 1 GiB window in
+ * the last entry of the PML4, whose tables exist from the start, so LINUX.MOD's copies of the PML4 share them. */
+k_mapear:
+	testq %rsi, %rsi
+	jz 2f
+	movq %rdi, %rax
+	addq %rsi, %rax
+	jc 2f
+	decq %rax
+	shrq $30, %rax
+	cmpq mapped_gib(%rip), %rax
+	jae 1f
+	pushq %rdi
+	call k_map_uncached
+	popq %rdi
+	testl %eax, %eax
+	jz 2f
+	movq %rdi, %rax
+	ret
+1:	movl $0x9B, %edx            /* present, writable, 2 MiB, not cached */
+	jmp win_map
+2:	xorl %eax, %eax
+	ret
+
+/* win_map: RDI = physical address, RSI = bytes, RDX = page flags; RAX = address in the window, or 0. The same
+ * stretch asked for again gets the same slots. */
+.set WINDOW, 0xFFFFFF8000000000
+win_map:
+	movq %rdi, %rax
+	shrq $52, %rax
+	jnz 9f
+	pushfq
+	cli
+	leaq -1(%rdi,%rsi), %rsi
+	movq %rdi, %r8
+	shrq $21, %r8               /* first 2 MiB page */
+	shrq $21, %rsi
+	subq %r8, %rsi
+	incq %rsi                   /* pages */
+	shlq $21, %r8
+	orq %rdx, %r8               /* the first slot's entry */
+	movl win_used(%rip), %r9d
+	leaq win_pd(%rip), %r10
+	xorl %ecx, %ecx
+1:	leaq (%rcx,%rsi), %rax
+	cmpq %r9, %rax
+	ja 3f
+	cmpq %r8, (%r10,%rcx,8)
+	jne 2f
+	leaq -1(%rsi), %r11
+	shlq $21, %r11
+	addq %r8, %r11
+	cmpq %r11, -8(%r10,%rax,8)
+	je 5f
+2:	incq %rcx
+	jmp 1b
+3:	movq %r9, %rcx              /* new slots */
+	leaq (%rcx,%rsi), %rax
+	cmpq $512, %rax
+	ja 8f
+	movl %eax, win_used(%rip)
+4:	movq %r8, (%r10,%r9,8)
+	addq $0x200000, %r8
+	incq %r9
+	cmpq %rax, %r9
+	jb 4b
+5:	movq %rcx, %rax
+	shlq $21, %rax
+	andl $0x1FFFFF, %edi
+	orq %rdi, %rax
+	movabsq $WINDOW, %rdx
+	orq %rdx, %rax
+	popfq
+	ret
+8:	popfq
+9:	xorl %eax, %eax
+	ret
+
 /* k_timer_add: RDI = function, RSI = period in ms (at least 1). The function runs from the clock interrupt,
  * with interrupts closed: it must be short and never wait. RAX = 1, or 0 when the 8 places are taken. */
 k_timer_add:
@@ -1374,9 +1454,36 @@ paging_init:
 	leaq pt_pdpt(%rip), %rdx
 	orq $3, %rdx
 	movq %rdx, pt_pml4(%rip)
+	leaq win_pd(%rip), %rdx     /* the devices' window (k_mapear) */
+	orq $3, %rdx
+	movq %rdx, win_pdpt(%rip)
+	leaq win_pdpt(%rip), %rdx
+	orq $3, %rdx
+	movq %rdx, pt_pml4+4088(%rip)
 	leaq pt_pml4(%rip), %rax
 	movq %rax, %cr3
-	ret
+	/* A screen above the map (some UEFI PCs) moves to the window, write-combining (PAT entry 4, only then). */
+	cmpb $0, con_text(%rip)
+	jne 5f
+	movq con_fb(%rip), %rdi
+	movl con_h(%rip), %esi
+	imulq con_pitch(%rip), %rsi
+	leaq -1(%rdi,%rsi), %rax
+	shrq $30, %rax
+	cmpq mapped_gib(%rip), %rax
+	jb 5f
+	movl $0x277, %ecx
+	rdmsr
+	movb $1, %dl
+	wrmsr
+	movl $0x1083, %edx
+	call win_map
+	testq %rax, %rax
+	jz 5f
+	movq %rax, con_fb(%rip)
+	movq boot_info(%rip), %rdx
+	movq %rax, 8(%rdx)
+5:	ret
 
 /* k_alloc: RDI = pages; RAX = address of that many contiguous zeroed pages, or 0. */
 /* 2026-11-28: the pages are counted for the module that asks (process manager). */
@@ -2377,6 +2484,7 @@ kapi:
 	.quad k_procesos            /* 2026-11-28: process manager */
 	.quad k_parar
 	.quad k_reanudar
+	.quad k_mapear              /* 2026-12-18: registers anywhere in the address space */
 kapi_end:
 
 commands:
@@ -2498,6 +2606,10 @@ idt: .skip 4096
 pt_pml4: .skip 4096
 pt_pdpt: .skip 4096
 pt_pd: .skip MAX_GIB*4096
+win_pdpt: .skip 4096
+win_pd: .skip 4096
+win_used: .skip 4
+.balign 4096
 page_map: .skip MAX_PAGES/8
 kstack: .skip 65536
 kstack_top:

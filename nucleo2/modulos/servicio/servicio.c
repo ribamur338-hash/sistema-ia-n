@@ -11,6 +11,7 @@
  * Files go only to the data partition, and only under a new name. A key press ends it, and so do 30 minutes
  * without orders. Over the "red" service's TCP and DISCO.MOD. */
 #include "../../include/kapi.h"
+#include "../../include/cpu.h"
 #include "../../include/disco.h"
 #include "../../include/red.h"
 __attribute__((used)) const char mod_ayuda[] = "Enlace de mantenimiento con el Lenovo: servicio [A.B.C.D [PUERTO]]; una tecla lo termina";
@@ -199,7 +200,7 @@ static void reboot(void) {
 	__asm__ volatile("outb %0,%1" :: "a"((u8)0xfe), "d"((u16)0x64));
 	for (;;) __asm__ volatile("hlt");
 }
-static int rdrand(u64 *v) { for (u32 i = 0; i < 64; i++) { u8 ok; __asm__ volatile("rdrand %0; setc %1" : "=r"(*v), "=qm"(ok) :: "cc"); if (ok) return 1; } return 0; }
+static int rdrand(u64 *v) { if (cpu_rdrand()) for (u32 i = 0; i < 64; i++) { u8 ok; __asm__ volatile("rdrand %0; setc %1" : "=r"(*v), "=qm"(ok) :: "cc"); if (ok) return 1; } return 0; }
 static void session(void) {
 	X.seq = 0; X.upload = 0;
 	if (!rdrand((u64 *)X.nonce) || !rdrand((u64 *)(X.nonce + 8))) { text("Servicio: RDRAND no responde\n"); return; }

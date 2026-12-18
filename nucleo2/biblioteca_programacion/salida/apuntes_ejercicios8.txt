@@ -1,0 +1,1244 @@
+Apunte: Numeros amigos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sonAmigos(a,b) {
+  function s(n) {
+    var t=0;
+    for(var i=1;i<n;i++)if(n%i===0)t+=i;
+    return t
+  }
+  return a!==b&&s(a)===b&&s(b)===a
+}
+```
+Apunte: Contar divisores (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function contarDivisores(n) {
+  var c=0;
+  for(var i=1;i*i<=n;i++)if(n%i===0)c+=i*i===n?1:2;
+  return c
+}
+```
+Apunte: Numero triangular (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function esTriangular(n) {
+  var s=0,k=0;
+  while(s<n) {
+    k++;
+    s+=k
+  }
+  return s===n&&n>0
+}
+```
+Apunte: Raiz digital (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function raizDigital(n) {
+  while(n>9) {
+    var s=0;
+    while(n>0) {
+      s+=n%10;
+      n=Math.floor(n/10)
+    }
+    n=s
+  }
+  return n
+}
+```
+Apunte: Ceros del factorial (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function cerosFactorial(n) {
+  var c=0;
+  while(n>=5) {
+    n=Math.floor(n/5);
+    c+=n
+  }
+  return c
+}
+```
+Apunte: Fraccion simplificada (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function simplificar(a,b) {
+  function g(x,y) {
+    return y?g(y,x%y):x
+  }
+  var d=g(Math.abs(a),Math.abs(b));
+  if(b<0) {
+    a=-a;
+    b=-b
+  }
+  return (a/d)+"/"+(b/d)
+}
+```
+Apunte: Decimal a fraccion (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function aFraccion(s) {
+  var neg=s[0]==="-";
+  if(neg)s=s.slice(1);
+  var p=s.split("."),d=p[1]||"",den=Math.pow(10,d.length),num=Number(p[0])*den+Number(d||0);
+  function g(x,y) {
+    return y?g(y,x%y):x
+  }
+  var k=g(num,den);
+  return (neg&&num?"-":"")+(num/k)+"/"+(den/k)
+}
+```
+Apunte: Redondear a medio (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function redondearMedio(x) {
+  return Math.round(x*2)/2
+}
+```
+Apunte: Contar en romano (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sumarRomanos(a,b) {
+  var v= {
+    I:1,V:5,X:10,L:50,C:100,D:500,M:1000
+  };
+  function d(s) {
+    var t=0;
+    for(var i=0;i<s.length;i++) {
+      var x=v[s[i]],y=v[s[i+1]]||0;
+      t+=x<y?-x:x
+    }
+    return t
+  }
+  var n=d(a)+d(b),r="",k=[[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];
+  k.forEach(function(p) {
+    while(n>=p[0]) {
+      r+=p[1];
+      n-=p[0]
+    }
+  });
+  return r
+}
+```
+Apunte: Tabla de multiplicar (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function tablaMultiplicar(n) {
+  var r=[];
+  for(var i=1;i<=10;i++)r.push(n+" x "+i+" = "+n*i);
+  return r
+}
+```
+Apunte: Contar mayusculas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function contarMayusculas(s) {
+  var a=0,b=0;
+  for(var c of s) {
+    if(c>="A"&&c<="Z")a++;
+    else if(c>="a"&&c<="z")b++
+  }
+  return [a,b]
+}
+```
+Apunte: Palabra mas larga (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function palabraMasLarga(s) {
+  var m="";
+  s.split(" ").forEach(function(w) {
+    if(w.length>m.length)m=w
+  });
+  return m
+}
+```
+Apunte: Iniciales (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function iniciales(s) {
+  return s.split(" ").filter(function(w) {
+    return w
+  }).map(function(w) {
+    return w[0].toUpperCase()+"."
+  }).join("")
+}
+```
+Apunte: Texto alterno (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function alternar(s) {
+  var r="";
+  for(var i=0;i<s.length;i++)r+=i%2?s[i].toLowerCase():s[i].toUpperCase();
+  return r
+}
+```
+Apunte: Pangrama (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function esPangrama(s) {
+  s=s.toLowerCase();
+  for(var c=97;c<=122;c++)if(s.indexOf(String.fromCharCode(c))<0)return false;
+  return true
+}
+```
+Apunte: Cifrado atbash (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function atbash(s) {
+  var r="";
+  for(var c of s)r+=c>="a"&&c<="z"?String.fromCharCode(219-c.charCodeAt(0)):c;
+  return r
+}
+```
+Apunte: Rot13 (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function rot13(s) {
+  return s.replace(/[a-zA-Z]/g,function(c) {
+    var b=c<="Z"?65:97;
+    return String.fromCharCode((c.charCodeAt(0)-b+13)%26+b)
+  })
+}
+```
+Apunte: Contar silabas sencillas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function gruposVocales(s) {
+  var c=0,d=false;
+  for(var ch of s.toLowerCase()) {
+    var v="aeiou".indexOf(ch)>=0;
+    if(v&&!d)c++;
+    d=v
+  }
+  return c
+}
+```
+Apunte: Repetir con cuenta (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function expandir(s) {
+  var r="",i=0;
+  while(i<s.length) {
+    var c=s[i++],n="";
+    while(i<s.length&&s[i]>="0"&&s[i]<="9")n+=s[i++];
+    r+=c.repeat(Number(n))
+  }
+  return r
+}
+```
+Apunte: Mismo patron de letras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function mismaForma(a,b) {
+  if(a.length!==b.length)return false;
+  var x={},y={};
+  for(var i=0;i<a.length;i++) {
+    if(x[a[i]]===undefined&&y[b[i]]===undefined) {
+      x[a[i]]=b[i];
+      y[b[i]]=a[i]
+    } else if(x[a[i]]!==b[i]||y[b[i]]!==a[i])return false
+  }
+  return true
+}
+```
+Apunte: Cuenta atras de texto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function cuentaAtras(n) {
+  var r=[];
+  for(var i=n;i>=1;i--)r.push(String(i));
+  r.push("despegue");
+  return r.join(", ")
+}
+```
+Apunte: Lista sin ceros (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function cerosAlFinal(l) {
+  var a=l.filter(function(x) {
+    return x!==0
+  });
+  while(a.length<l.length)a.push(0);
+  return a
+}
+```
+Apunte: Pares e impares (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function separarParidad(l) {
+  var p=[],q=[];
+  l.forEach(function(x) {
+    (Math.abs(x)%2?q:p).push(x)
+  });
+  return [p,q]
+}
+```
+Apunte: Sumas acumuladas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function acumular(l) {
+  var s=0;
+  return l.map(function(x) {
+    s+=x;
+    return s
+  })
+}
+```
+Apunte: Diferencias seguidas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function diferencias(l) {
+  var r=[];
+  for(var i=1;i<l.length;i++)r.push(l[i]-l[i-1]);
+  return r
+}
+```
+Apunte: Contar en lista ordenada (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function vecesEnOrdenada(l,x) {
+  function b(f) {
+    var lo=0,hi=l.length;
+    while(lo<hi) {
+      var m=(lo+hi)>>1;
+      if(f(l[m]))hi=m;
+      else lo=m+1
+    }
+    return lo
+  }
+  return b(function(v) {
+    return v>x
+  })-b(function(v) {
+    return v>=x
+  })
+}
+```
+Apunte: Pico de una lista (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function posicionPico(l) {
+  var lo=0,hi=l.length-1;
+  while(lo<hi) {
+    var m=(lo+hi)>>1;
+    if(l[m]<l[m+1])lo=m+1;
+    else hi=m
+  }
+  return lo
+}
+```
+Apunte: K mas frecuentes (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function masFrecuentes(l,k) {
+  var c={};
+  l.forEach(function(x) {
+    c[x]=(c[x]||0)+1
+  });
+  return Object.keys(c).map(Number).sort(function(a,b) {
+    return c[b]-c[a]||a-b
+  }).slice(0,k)
+}
+```
+Apunte: Ordenar por paridad y valor (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function ordenParidad(l) {
+  var p=l.filter(function(x) {
+    return x%2===0
+  }).sort(function(a,b) {
+    return a-b
+  }),q=l.filter(function(x) {
+    return x%2!==0
+  }).sort(function(a,b) {
+    return b-a
+  });
+  return p.concat(q)
+}
+```
+Apunte: Matriz identidad (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function identidad(n) {
+  var r=[];
+  for(var i=0;i<n;i++) {
+    var f=[];
+    for(var j=0;j<n;j++)f.push(i===j?1:0);
+    r.push(f)
+  }
+  return r
+}
+```
+Apunte: Sumar matrices (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sumarMatrices(a,b) {
+  return a.map(function(f,i) {
+    return f.map(function(x,j) {
+      return x+b[i][j]
+    })
+  })
+}
+```
+Apunte: Matriz simetrica (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function esSimetrica(m) {
+  for(var i=0;i<m.length;i++)for(var j=0;j<m.length;j++)if(m[i][j]!==m[j][i])return false;
+  return true
+}
+```
+Apunte: Recorrer en diagonal (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function diagonales(m) {
+  var r=[],h=m.length,w=h?m[0].length:0;
+  for(var s=0;s<h+w-1;s++)for(var i=Math.min(s,h-1);i>=0&&s-i<w;i--)r.push(m[i][s-i]);
+  return r
+}
+```
+Apunte: Fila con mas unos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function filaMasUnos(m) {
+  var b=-1,r=-1;
+  m.forEach(function(f,i) {
+    var c=f.filter(function(x) {
+      return x===1
+    }).length;
+    if(c>b) {
+      b=c;
+      r=i
+    }
+  });
+  return r
+}
+```
+Apunte: Camino mas barato en cuadricula (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function caminoBarato(m) {
+  var h=m.length,w=m[0].length,d=[];
+  for(var i=0;i<h;i++) {
+    d.push([]);
+    for(var j=0;j<w;j++) {
+      var a=i?d[i-1][j]:Infinity,b=j?d[i][j-1]:Infinity;
+      d[i][j]=m[i][j]+(i||j?Math.min(a,b):0)
+    }
+  }
+  return d[h-1][w-1]
+}
+```
+Apunte: Contar caminos en grafo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function contarCaminos(g,a,b) {
+  var m={};
+  function f(x) {
+    if(x===b)return 1;
+    if(m[x]!==undefined)return m[x];
+    var s=0;
+    (g[x]||[]).forEach(function(y) {
+      s+=f(y)
+    });
+    return m[x]=s
+  }
+  return f(a)
+}
+```
+Apunte: Nodos alcanzables (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function alcanzables(g,s) {
+  var v={},p=[s];
+  while(p.length) {
+    var x=p.pop();
+    if(v[x])continue;
+    v[x]=true;
+    (g[x]||[]).forEach(function(y) {
+      p.push(y)
+    })
+  }
+  return Object.keys(v).sort()
+}
+```
+Apunte: Grado de los nodos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function grados(e) {
+  var g={};
+  e.forEach(function(p) {
+    g[p[0]]=(g[p[0]]||0)+1;
+    g[p[1]]=(g[p[1]]||0)+1
+  });
+  var r={};
+  Object.keys(g).sort().forEach(function(k) {
+    r[k]=g[k]
+  });
+  return r
+}
+```
+Apunte: Clase Contador (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+class Contador {
+  constructor() {
+    this.c={};
+    this.o=[]
+  }
+  sumar(k) {
+    if(!(k in this.c)) {
+      this.c[k]=0;
+      this.o.push(k)
+    }
+    this.c[k]++
+  }
+  valor(k) {
+    return this.c[k]||0
+  }
+  mayor() {
+    var b=null,m=0;
+    for(var k of this.o)if(this.c[k]>m) {
+      m=this.c[k];
+      b=k
+    }
+    return b
+  }
+}
+```
+Apunte: Clase Temporizador simulado (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+class Reloj {
+  constructor() {
+    this.t=0;
+    this.a=[];
+    this.n=0
+  }
+  avanzar(ms) {
+    this.t+=ms
+  }
+  programar(ms,n) {
+    this.a.push([this.t+ms,this.n++,n])
+  }
+  vencidos() {
+    var t=this.t,v=this.a.filter(function(x) {
+      return x[0]<=t
+    }).sort(function(x,y) {
+      return x[0]-y[0]||x[1]-y[1]
+    });
+    this.a=this.a.filter(function(x) {
+      return x[0]>t
+    });
+    return v.map(function(x) {
+      return x[2]
+    })
+  }
+}
+```
+Apunte: Suma de pares (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sumaPares(n) {
+  var s=0;
+  for(var i=2;i<=n;i+=2)s+=i;
+  return s
+}
+```
+Apunte: Potencia sin operador (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function potencia(b,e) {
+  var r=1;
+  for(var i=0;i<e;i++)r*=b;
+  return r
+}
+```
+Apunte: Numero de cifras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function numeroCifras(n) {
+  n=Math.abs(n);
+  var c=1;
+  while(n>=10) {
+    n=Math.floor(n/10);
+    c++
+  }
+  return c
+}
+```
+Apunte: Cifra mayor (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function cifraMayor(n) {
+  var m=0;
+  do {
+    m=Math.max(m,n%10);
+    n=Math.floor(n/10)
+  } while(n>0);
+  return m
+}
+```
+Apunte: Primo siguiente (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function primoSiguiente(n) {
+  function p(x) {
+    if(x<2)return false;
+    for(var i=2;i*i<=x;i++)if(x%i===0)return false;
+    return true
+  }
+  var k=n+1;
+  while(!p(k))k++;
+  return k
+}
+```
+Apunte: Suma de primos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sumaPrimos(n) {
+  if(n<2)return 0;
+  var c=new Array(n+1).fill(true),s=0;
+  for(var i=2;i<=n;i++) {
+    if(!c[i])continue;
+    s+=i;
+    for(var j=i*i;j<=n;j+=i)c[j]=false
+  }
+  return s
+}
+```
+Apunte: Numero abundante (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function tipoNumero(n) {
+  var s=0;
+  for(var i=1;i<n;i++)if(n%i===0)s+=i;
+  return s===n?"perfecto":s>n?"abundante":"deficiente"
+}
+```
+Apunte: Media de notas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function mediaNotas(l) {
+  if(!l.length)return 0;
+  var s=0;
+  l.forEach(function(x) {
+    s+=x
+  });
+  return Math.round(s/l.length*100)/100
+}
+```
+Apunte: Moda de una lista (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function moda(l) {
+  var c={},b=null,m=0;
+  l.forEach(function(x) {
+    c[x]=(c[x]||0)+1
+  });
+  Object.keys(c).map(Number).forEach(function(x) {
+    if(c[x]>m||(c[x]===m&&x<b)) {
+      m=c[x];
+      b=x
+    }
+  });
+  return b
+}
+```
+Apunte: Rango de una lista (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function rango(l) {
+  if(!l.length)return 0;
+  var a=l[0],b=l[0];
+  for(var i=1;i<l.length;i++) {
+    if(l[i]<a)a=l[i];
+    if(l[i]>b)b=l[i]
+  }
+  return b-a
+}
+```
+Apunte: Hora a minutos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function aMinutos(h) {
+  var p=h.split(":");
+  return Number(p[0])*60+Number(p[1])
+}
+```
+Apunte: Minutos a hora (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function aHora(m) {
+  m=m%1440;
+  var h=Math.floor(m/60),n=m%60;
+  return (h<10?"0":"")+h+":"+(n<10?"0":"")+n
+}
+```
+Apunte: Edad cumplida (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function edad(a,b) {
+  var x=a.split("-").map(Number),y=b.split("-").map(Number),e=y[0]-x[0];
+  if(y[1]<x[1]||(y[1]===x[1]&&y[2]<x[2]))e--;
+  return e
+}
+```
+Apunte: Trimestre de una fecha (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function trimestre(f) {
+  return Math.floor((Number(f.split("-")[1])-1)/3)+1
+}
+```
+Apunte: Precio con descuento (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function precioFinal(p,d) {
+  return Math.round(p*(100-d))/100
+}
+```
+Apunte: Cambio en billetes (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function desglose(c) {
+  var r={};
+  [50,20,10,5,2,1].forEach(function(v) {
+    var n=Math.floor(c/v);
+    if(n) {
+      r[v]=n;
+      c-=n*v
+    }
+  });
+  return r
+}
+```
+Apunte: Interes compuesto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function interesCompuesto(c,t,a) {
+  for(var i=0;i<a;i++)c*=1+t/100;
+  return Math.round(c*100)/100
+}
+```
+Apunte: Indice de masa corporal (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function imc(p,a) {
+  var v=p/(a*a),c=v<18.5?"bajo":v<25?"normal":v<30?"alto":"obeso";
+  return [Math.round(v*10)/10,c]
+}
+```
+Apunte: Conversor de temperaturas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function convertir(v,d,a) {
+  var c=d==="C"?v:d==="F"?(v-32)*5/9:v-273.15,r=a==="C"?c:a==="F"?c*9/5+32:c+273.15;
+  return Math.round(r*100)/100
+}
+```
+Apunte: Distancia entre puntos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function distancia(a,b) {
+  var dx=a[0]-b[0],dy=a[1]-b[1];
+  return Math.round(Math.sqrt(dx*dx+dy*dy)*100)/100
+}
+```
+Apunte: Area de triangulo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function areaTriangulo(a,b,c) {
+  if(a+b<=c||a+c<=b||b+c<=a)return 0;
+  var s=(a+b+c)/2;
+  return Math.round(Math.sqrt(s*(s-a)*(s-b)*(s-c))*100)/100
+}
+```
+Apunte: Tipo de triangulo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function tipoTriangulo(a,b,c) {
+  if(a+b<=c||a+c<=b||b+c<=a)return "no es triangulo";
+  if(a===b&&b===c)return "equilatero";
+  if(a===b||b===c||a===c)return "isosceles";
+  return "escaleno"
+}
+```
+Apunte: Rectangulos que se tocan (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function seSolapan(a,b) {
+  return a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3]
+}
+```
+Apunte: Area de solape (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function areaSolape(a,b) {
+  var w=Math.min(a[2],b[2])-Math.max(a[0],b[0]),h=Math.min(a[3],b[3])-Math.max(a[1],b[1]);
+  return w>0&&h>0?w*h:0
+}
+```
+Apunte: Bloques de letras iguales (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function bloquesDeLetras(s) {
+  var r=[];
+  for(var i=0;i<s.length;i++) {
+    if(i&&s[i]===s[i-1])r[r.length-1]+=s[i];
+    else r.push(s[i])
+  }
+  return r
+}
+```
+Apunte: Mayor bloque repetido (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function mayorRacha(l) {
+  var m=0,c=0;
+  for(var i=0;i<l.length;i++) {
+    c=i&&l[i]===l[i-1]?c+1:1;
+    if(c>m)m=c
+  }
+  return m
+}
+```
+Apunte: Racha creciente (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function rachaCreciente(l) {
+  var m=0,c=0;
+  for(var i=0;i<l.length;i++) {
+    c=i&&l[i]>l[i-1]?c+1:1;
+    if(c>m)m=c
+  }
+  return m
+}
+```
+Apunte: Dividir en partes iguales (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function repartir(l,n) {
+  var r=[],q=Math.floor(l.length/n),e=l.length%n,p=0;
+  for(var i=0;i<n;i++) {
+    var t=q+(i<e?1:0);
+    r.push(l.slice(p,p+t));
+    p+=t
+  }
+  return r
+}
+```
+Apunte: Intercalar listas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function intercalar(a,b) {
+  var r=[];
+  for(var i=0;i<Math.max(a.length,b.length);i++) {
+    if(i<a.length)r.push(a[i]);
+    if(i<b.length)r.push(b[i])
+  }
+  return r
+}
+```
+Apunte: Quitar el mayor y el menor (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function mediaRecortada(l) {
+  if(l.length<3)return null;
+  var a=l.slice().sort(function(x,y) {
+    return x-y
+  }).slice(1,-1),s=0;
+  a.forEach(function(x) {
+    s+=x
+  });
+  return s/a.length
+}
+```
+Apunte: Posiciones de un valor (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function posiciones(l,x) {
+  var r=[];
+  l.forEach(function(v,i) {
+    if(v===x)r.push(i)
+  });
+  return r
+}
+```
+Apunte: Contar parejas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function contarParejas(l) {
+  var c={},r=0;
+  l.forEach(function(x) {
+    r+=c[x]||0;
+    c[x]=(c[x]||0)+1
+  });
+  return r
+}
+```
+Apunte: Parejas con diferencia (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function parejasDiferencia(l,k) {
+  var s={},r=0;
+  l.forEach(function(x) {
+    s[x]=true
+  });
+  Object.keys(s).forEach(function(x) {
+    if(s[Number(x)+k])r++
+  });
+  return r
+}
+```
+Apunte: Suma mas cercana (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sumaCercana(l,t) {
+  var b=null;
+  for(var i=0;i<l.length;i++)for(var j=i+1;j<l.length;j++) {
+    var s=l[i]+l[j];
+    if(b===null||Math.abs(s-t)<Math.abs(b-t)||(Math.abs(s-t)===Math.abs(b-t)&&s<b))b=s
+  }
+  return b
+}
+```
+Apunte: Ordenar por insercion (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function ordenarInsercion(l) {
+  var a=l.slice();
+  for(var i=1;i<a.length;i++) {
+    var x=a[i],j=i-1;
+    while(j>=0&&a[j]>x) {
+      a[j+1]=a[j];
+      j--
+    }
+    a[j+1]=x
+  }
+  return a
+}
+```
+Apunte: Ordenar por seleccion (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function ordenarSeleccion(l) {
+  var a=l.slice();
+  for(var i=0;i<a.length;i++) {
+    var m=i;
+    for(var j=i+1;j<a.length;j++)if(a[j]<a[m])m=j;
+    var t=a[i];
+    a[i]=a[m];
+    a[m]=t
+  }
+  return a
+}
+```
+Apunte: Ordenar por burbuja (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function ordenarBurbuja(l) {
+  var a=l.slice(),n=0;
+  for(var i=0;i<a.length;i++)for(var j=0;j<a.length-1-i;j++)if(a[j]>a[j+1]) {
+    var t=a[j];
+    a[j]=a[j+1];
+    a[j+1]=t;
+    n++
+  }
+  return [a,n]
+}
+```
+Apunte: Ordenar por cuenta (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function ordenarCuenta(l) {
+  var c=new Array(101).fill(0),r=[];
+  l.forEach(function(x) {
+    c[x]++
+  });
+  for(var v=0;v<=100;v++)for(var k=0;k<c[v];k++)r.push(v);
+  return r
+}
+```
+Apunte: Ordenar palabras por longitud (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function porLongitud(l) {
+  return l.slice().sort(function(a,b) {
+    return a.length-b.length||(a<b?-1:a>b?1:0)
+  })
+}
+```
+Apunte: Buscar en lista de objetos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function buscarPor(l,c,v) {
+  for(var i=0;i<l.length;i++)if(l[i][c]===v)return l[i];
+  return null
+}
+```
+Apunte: Sumar por grupo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function sumarPorGrupo(l) {
+  var r={};
+  l.forEach(function(o) {
+    r[o.grupo]=(r[o.grupo]||0)+o.valor
+  });
+  return r
+}
+```
+Apunte: Invertir objeto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function invertirObjeto(o) {
+  var r={};
+  Object.keys(o).forEach(function(k) {
+    r[o[k]]=k
+  });
+  return r
+}
+```
+Apunte: Mezclar objetos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function mezclar(a,b) {
+  var r={};
+  Object.keys(a).forEach(function(k) {
+    r[k]=a[k]
+  });
+  Object.keys(b).forEach(function(k) {
+    r[k]=typeof r[k]==="number"&&typeof b[k]==="number"?r[k]+b[k]:b[k]
+  });
+  return r
+}
+```
+Apunte: Leer ruta en objeto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function leerRuta(o,r) {
+  var p=r.split(".");
+  for(var i=0;i<p.length;i++) {
+    if(o===null||typeof o!=="object"||!(p[i] in o))return undefined;
+    o=o[p[i]]
+  }
+  return o
+}
+```
+Apunte: Contar claves anidadas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function contarClaves(o) {
+  var n=0;
+  Object.keys(o).forEach(function(k) {
+    n++;
+    var v=o[k];
+    if(v&&typeof v==="object"&&!Array.isArray(v))n+=contarClaves(v)
+  });
+  return n
+}
+```
+Apunte: Cifras en palabras sueltas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function deletrear(n) {
+  var w=["cero","uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve"];
+  return String(n).split("").map(function(c) {
+    return w[Number(c)]
+  }).join("-")
+}
+```
+Apunte: Numero ordinal (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function ordinal(n) {
+  return ["primero","segundo","tercero","cuarto","quinto","sexto","septimo","octavo","noveno","decimo"][n-1]
+}
+```
+Apunte: Plural sencillo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function plural(p) {
+  var u=p[p.length-1];
+  if("aeiou".indexOf(u)>=0)return p+"s";
+  if(u==="z")return p.slice(0,-1)+"ces";
+  return p+"es"
+}
+```
+Apunte: Contar con plural (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function contar(n,p) {
+  return n+" "+p+(n===1?"":"s")
+}
+```
+Apunte: Rellenar a la izquierda (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function rellenar(s,w,c) {
+  s=String(s);
+  while(s.length<w)s=c+s;
+  return s
+}
+```
+Apunte: Centrar texto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function centrar(s,w) {
+  var f=w-s.length;
+  if(f<=0)return s;
+  var i=Math.floor(f/2);
+  return " ".repeat(i)+s+" ".repeat(f-i)
+}
+```
+Apunte: Cortar con puntos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function recortar(s,m) {
+  return s.length<=m?s:s.slice(0,Math.max(0,m-3))+"..."
+}
+```
+Apunte: Partir en lineas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function partirLineas(s,w) {
+  var r=[],l="";
+  s.split(" ").filter(function(x) {
+    return x
+  }).forEach(function(p) {
+    if(!l)l=p;
+    else if(l.length+1+p.length<=w)l+=" "+p;
+    else {
+      r.push(l);
+      l=p
+    }
+  });
+  if(l)r.push(l);
+  return r
+}
+```
+Apunte: Quitar espacios dobles (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function limpiarEspacios(s) {
+  var r="",e=false;
+  for(var c of s) {
+    if(c===" ") {
+      e=true;
+      continue
+    }
+    if(e&&r)r+=" ";
+    e=false;
+    r+=c
+  }
+  return r
+}
+```
+Apunte: Contar lineas y palabras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function estadisticas(s) {
+  if(!s)return [0,0,0];
+  var l=s.split("\n").length,p=s.split(/[ \n]+/).filter(function(x) {
+    return x
+  }).length;
+  return [l,p,s.length]
+}
+```
+Apunte: Clase Termometro (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+class Termometro {
+  constructor() {
+    this.d=[]
+  }
+  anotar(g) {
+    this.d.push(g)
+  }
+  maxima() {
+    return this.d.length?Math.max.apply(null,this.d):null
+  }
+  minima() {
+    return this.d.length?Math.min.apply(null,this.d):null
+  }
+  media() {
+    if(!this.d.length)return null;
+    var s=0;
+    this.d.forEach(function(x) {
+      s+=x
+    });
+    return Math.round(s/this.d.length*10)/10
+  }
+}
+```
+Apunte: Clase Carrito (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+class Carrito {
+  constructor() {
+    this.c={}
+  }
+  poner(n,p,k) {
+    if(this.c[n])this.c[n].k+=k;
+    else this.c[n]= {
+      p:p,k:k
+    }
+  }
+  quitar(n) {
+    delete this.c[n]
+  }
+  total() {
+    var t=0;
+    for(var n in this.c)t+=this.c[n].p*this.c[n].k;
+    return Math.round(t*100)/100
+  }
+  articulos() {
+    return Object.keys(this.c).sort()
+  }
+}
+```
+Apunte: Clase Semaforo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+class Semaforo {
+  constructor() {
+    this.i=0
+  }
+  siguiente() {
+    this.i=(this.i+1)%3
+  }
+  estado() {
+    return ["rojo","verde","ambar"][this.i]
+  }
+}
+```
+Apunte: Historial con deshacer (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+class Editor {
+  constructor() {
+    this.h=[];
+    this.r=[]
+  }
+  escribir(t) {
+    this.h.push(t);
+    this.r=[]
+  }
+  deshacer() {
+    if(this.h.length)this.r.push(this.h.pop())
+  }
+  rehacer() {
+    if(this.r.length)this.h.push(this.r.pop())
+  }
+  texto() {
+    return this.h.join("")
+  }
+}
+```
+Apunte: Vocales distintas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+```javascript
+function vocalesDistintas(s) {
+  var v={};
+  for(var c of s.toLowerCase())if("aeiou".indexOf(c)>=0)v[c]=true;
+  return Object.keys(v).length
+}
+```

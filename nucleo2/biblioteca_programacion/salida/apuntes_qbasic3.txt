@@ -1,0 +1,39 @@
+Apunte: Programa QBASIC: Pasar a binario (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. Sin SUB Main: el programa empieza en la primera linea y termina con END antes de las FUNCTION. Dentro de la FUNCTION no uses una variable con su mismo nombre (binario$ es Binario$: se llamaria a si misma sin argumentos); usa otra, como r$, y asigna el nombre solo al final. Cada cifra con CHR$(48 + n MOD 2) (sin espacio) delante de lo que hay, para que no quede al reves. Copia n a otra variable antes de dividirla.
+```qbasic
+DECLARE FUNCTION Binario$ (n)
+PRINT Binario$(5) + " " + Binario$(10) + " " + Binario$(255)
+END
+
+FUNCTION Binario$ (n)
+    m = n
+    r$ = ""
+    IF m = 0 THEN r$ = "0"
+    DO WHILE m > 0
+        r$ = CHR$(48 + (m MOD 2)) + r$
+        m = m \ 2
+    LOOP
+    Binario$ = r$
+END FUNCTION
+```
+Apunte: Programa QBASIC: Palindromo (en QBasic)	profesor
+Escribe exactamente el texto pedido, sin espacios de mas: numeros con LTRIM$(STR$(n)) unidos con +. QBasic 1.1 no tiene Replace$: quita los espacios recorriendo con MID$ y juntando las letras que no son " ". Minusculas con LCASE$. El sufijo es parte del nombre: f$ (texto) y f% son variables distintas, usa siempre el mismo. Sin SUB Main y con END antes de la FUNCTION.
+```qbasic
+DECLARE FUNCTION EsPalindromo% (t$)
+IF EsPalindromo%("Anita lava la tina") THEN PRINT "SI" ELSE PRINT "NO"
+IF EsPalindromo%("Hola mundo") THEN PRINT "SI" ELSE PRINT "NO"
+END
+
+FUNCTION EsPalindromo% (t$)
+    s$ = ""
+    FOR i = 1 TO LEN(t$)
+        c$ = LCASE$(MID$(t$, i, 1))
+        IF c$ <> " " THEN s$ = s$ + c$
+    NEXT i
+    n = LEN(s$)
+    EsPalindromo% = -1
+    FOR i = 1 TO n \ 2
+        IF MID$(s$, i, 1) <> MID$(s$, n - i + 1, 1) THEN EsPalindromo% = 0
+    NEXT i
+END FUNCTION
+```

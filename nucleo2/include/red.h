@@ -35,6 +35,9 @@ struct Red {
 	int (*escuchar)(u32 port);
 	int (*aceptar)(u32 port, int tomar, u32 *ip, u32 *rport);
 	void (*dejar)(u32 port);
+	/* version 5 (2026-12-17, TRAZA.MOD with a port): the TCP segments that belong to no connection (a SYN+ACK or
+	 * RST answering a probe), handed to whoever set tcp, from the clock interrupt like icmp (0 = nobody). */
+	void (*volatile tcp)(u32 src, const u8 *data, u32 n);
 };
 #define RED_PUERTOS 8
 #define RED_VISTOS 256

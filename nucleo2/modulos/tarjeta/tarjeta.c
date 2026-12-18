@@ -273,7 +273,10 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		else if (word(&a, "prueba")) probe(t);
 		show(t); return 0;
 	}
-	if (!find_card()) { k->print("No hay tarjeta de red conocida (I217-LM o e1000)\n"); return 1; }
+	if (!find_card()) {
+		k->run("tarjeta2", "");                   /* 2026-12-18: the cards of other PCs, when that module is there */
+		t = (struct Tarjeta *)k->find("tarjeta"); if (t) { show(t); return 0; }
+		k->print("No hay tarjeta de red conocida (I217-LM o e1000)\n"); return 1; }
 	static const u32 sizes[4] = {128, 1024, 16384, 2048};
 	for (u32 i = 0; i < 4; i++) { pa[i] = (u64)k->alloc((sizes[i] + 4095) / 4096); if (!pa[i] || pa[i] + sizes[i] > 0x100000000ull) { k->print("TARJETA: sin memoria por debajo de 4 GiB\n"); return 1; } }
 	pch()->rate = measure_rate();

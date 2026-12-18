@@ -11,6 +11,7 @@
  * and it answers ARP questions for its own address (the old kernel did that for it).
  * Console: red | red prueba [host] [ruta]  (an HTTP download, to see it work). */
 #include "../../include/kapi.h"
+#include "../../include/cpu.h"
 #include "../../include/tarjeta.h"
 #include "../../include/red.h"
 __attribute__((used)) const char mod_ayuda[] = "Red TCP/IP: red | red prueba [sitio] [ruta]";
@@ -20,16 +21,17 @@ typedef int int32_t;
 void *memset(void *d, int c, unsigned long n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
 void *memcpy(void *d, const void *s, unsigned long n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
 
-#define MY_IP 0xC0A801C8u        /* 192.168.1.200 */
-#define MY_MASK 0xFFFFFF00u
-#define MY_GW 0xC0A80101u        /* 192.168.1.1 */
-#define MY_DNS 0x503A3DFEu       /* 80.58.61.254 */
+/* The HP's fixed address. 2026-12-18: only in the image for other PCs (pack entry RED.DHCP) the router gives one. */
+#define MY_IP (R.ip)
+#define MY_MASK (R.mask)
+#define MY_GW (R.gateway)
+#define MY_DNS (R.dns)
 #define RX_BYTES 0x40000u        /* 256 KiB per connection */
 #define TX_BYTES 0x10000u        /* 64 KiB */
 
 static const struct Kapi *K;
 static struct Tarjeta *T;
-static struct Red R;
+static struct Red R = {.ip = 0xC0A801C8u /* 192.168.1.200 */, .mask = 0xFFFFFF00u, .gateway = 0xC0A80101u, .dns = 0x503A3DFEu /* 80.58.61.254 */};
 static u64 clock10(void) { return K->ticks() / 10; }
 static u16 be16(const u8 *p) { return (u16)(p[0] << 8 | p[1]); }
 static u32 be32(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
@@ -67,7 +69,7 @@ static struct Tcpx *TCPX;
 #define TCPX_TX (TCPX->txr)
 /* 2026-12-08 (security review): sequence numbers, ports and DNS ids from RDRAND; the clock only if it fails. */
 static u32 tcpx_rnd(void) {
-	for (u32 i = 0; i < 32; i++) { u32 v; u8 ok; __asm__ volatile("rdrand %0; setc %1" : "=r"(v), "=qm"(ok) :: "cc"); if (ok) return v; }
+	if (cpu_rdrand()) for (u32 i = 0; i < 32; i++) { u32 v; u8 ok; __asm__ volatile("rdrand %0; setc %1" : "=r"(v), "=qm"(ok) :: "cc"); if (ok) return v; }
 	u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo ^ (hi * 0x9e3779b9u);
 }
 static u32 tcpx_fold(u64 s) { while (s >> 16) s = (s & 0xffff) + (s >> 16); return (u32)s; }
@@ -228,6 +230,8 @@ static void seen(u32 ip, u32 proto, u32 port) {
 
 /* ---------------- Frames in (from the card's receiver, in the clock interrupt) ---------------- */
 static void incoming(const u8 *f, u32 src, const u8 *t, u32 n);
+static void dhcp_in(const u8 *f, u32 len);
+static volatile u32 dhcp_on;
 static void red_rx(const u8 *f, u32 len) {
 	if (len >= 42 && f[12] == 8 && f[13] == 6) {
 		u32 op = be16(f + 20), spa = be32(f + 28), tpa = be32(f + 38);
@@ -237,6 +241,7 @@ static void red_rx(const u8 *f, u32 len) {
 		return;
 	}
 	if (len < 34 || f[12] != 8 || f[13] != 0 || (f[14] & 0xf0) != 0x40 || (be16(f + 20) & 0x3fff)) return;
+	if (dhcp_on && f[23] == 17 && f[14] == 0x45 && len >= 42 + 240 && be16(f + 34) == 67 && be16(f + 36) == 68) { dhcp_in(f + 42, len - 42); return; }
 	u32 ihl = (u32)(f[14] & 15) * 4, tot = be16(f + 16), src = be32(f + 26), dst = be32(f + 30);
 	if (ihl < 20 || tot < ihl + 8 || tot > len - 14 || dst != MY_IP || tcpx_fold(tcpx_sum(0, f + 14, ihl)) != 0xffff) return;
 	const u8 *t = f + 14 + ihl; u32 n = tot - ihl;
@@ -246,6 +251,7 @@ static void red_rx(const u8 *f, u32 len) {
 	if (f[23] == 6 && n >= 20) {
 		u32 sp = be16(t), dp = be16(t + 2);
 		for (u32 i = 0; i < RED_SOCKETS; i++) { struct Tcpx *c = &S[i]; if (c->state != X_IDLE && c->lport == dp && c->port == sp && c->ip == src) { if (ihl == 20) { TCPX = c; tcpx_in(t, n); } return; } }
+		{ void (*h)(u32, const u8 *, u32) = R.tcp; if (h) h(src, t, n); }   /* version 5: TRAZA.MOD's port probes */
 		if (ihl == 20 && (t[13] & (TX_SYN | TX_ACK | TX_RST)) == TX_SYN) incoming(f, src, t, n);
 		return;
 	}
@@ -329,6 +335,60 @@ static void pick_card(void) {
 	if (w && (w->magic != TARJETA_MAGIC || !w->recibir)) w = 0;
 	if (w && w->state == 2 && T != w) { w->recibir(red_rx); T = w; }
 	else if (T && T != T_cable && (!w || w->state != 2) && T_cable) T = T_cable;
+}
+/* ---------------- DHCP (2026-12-18, only with the pack entry RED.DHCP: other PCs) ---------------- */
+static u8 *dhcp_buf; static u32 dhcp_xid; static volatile u32 dhcp_type, dhcp_ip, dhcp_srv, dhcp_mask, dhcp_gw, dhcp_dns, dhcp_secs;
+static void dhcp_in(const u8 *p, u32 n) {                        /* in the clock interrupt */
+	if (p[0] != 2 || be32(p + 4) != dhcp_xid || be32(p + 236) != 0x63825363u) return;
+	for (u32 i = 0; i < 6; i++) if (p[28 + i] != T->mac[i]) return;
+	u32 type = 0, srv = 0, mask = 0xFFFFFF00u, gw = 0, dns = 0, secs = 3600;
+	for (u32 i = 240; i < n && p[i] != 255;) {
+		if (!p[i]) { i++; continue; }
+		if (i + 2 > n || i + 2 + p[i + 1] > n) break;
+		const u8 *v = p + i + 2; u32 l = p[i + 1];
+		if (p[i] == 53 && l) type = v[0];
+		if (l >= 4) { if (p[i] == 1) mask = be32(v); if (p[i] == 3) gw = be32(v); if (p[i] == 6) dns = be32(v); if (p[i] == 54) srv = be32(v); if (p[i] == 51) secs = be32(v); }
+		i += 2 + l;
+	}
+	if (type != 2 && type != 5 && type != 6) return;
+	if (type != 6) { dhcp_ip = be32(p + 16); dhcp_srv = srv; dhcp_mask = mask; dhcp_gw = gw; dhcp_dns = dns ? dns : gw; dhcp_secs = secs; }
+	dhcp_type = type;
+}
+static void dhcp_send(u32 type, u32 ip, u32 srv) {
+	u8 *f = dhcp_buf; for (u32 i = 0; i < 342; i++) f[i] = 0;
+	for (u32 i = 0; i < 6; i++) { f[i] = 0xff; f[6 + i] = T->mac[i]; f[42 + 28 + i] = T->mac[i]; }
+	f[12] = 8; f[14] = 0x45; put16(f + 16, 328); f[22] = 64; f[23] = 17; put32(f + 30, 0xffffffffu); put16(f + 24, (u16)~tcpx_fold(tcpx_sum(0, f + 14, 20)));
+	put16(f + 34, 68); put16(f + 36, 67); put16(f + 38, 308);
+	u8 *p = f + 42; p[0] = 1; p[1] = 1; p[2] = 6; put32(p + 4, dhcp_xid); p[10] = 0x80; put32(p + 236, 0x63825363u);
+	u8 *o = p + 240; *o++ = 53; *o++ = 1; *o++ = (u8)type;
+	if (type == 3) { *o++ = 50; *o++ = 4; put32(o, ip); o += 4; *o++ = 54; *o++ = 4; put32(o, srv); o += 4; }
+	*o++ = 55; *o++ = 4; *o++ = 1; *o++ = 3; *o++ = 6; *o++ = 51; *o = 255;
+	T->enviar(f, 342);
+}
+static int dhcp_wait(u32 type, u32 ms) { u64 t = K->ticks(); while (K->ticks() - t < ms) { if (dhcp_type == type) return 1; if (dhcp_type == 6) return 0; K->dormir(20); } return 0; }
+static volatile u32 dhcp_ok;
+static int dhcp_ask(void) {
+	dhcp_xid = tcpx_rnd(); dhcp_type = 0; dhcp_send(1, 0, 0); if (!dhcp_wait(2, 2000)) return 0;
+	u32 ip = dhcp_ip, srv = dhcp_srv; dhcp_type = 0; dhcp_send(3, ip, srv); if (!dhcp_wait(5, 2000) || !dhcp_ip) return 0;
+	u64 f = lock();
+	if (R.ip != dhcp_ip || R.gateway != dhcp_gw) for (u32 i = 0; i < 8; i++) arp[i].until = 0;
+	R.ip = dhcp_ip; R.mask = dhcp_mask; R.gateway = dhcp_gw; R.dns = dhcp_dns; unlock(f);
+	dhcp_ok = 1; return 1;
+}
+/* Asks when the link comes up or the card changes (cable, Wi-Fi), and again at half the time given. */
+static void dhcp_task(void *arg) {
+	(void)arg; struct Tarjeta *last = 0; u32 wait = 1000;
+	for (;;) {
+		while (!(T && T->state == 2 && T->link)) { last = 0; K->dormir(200); }
+		if (!dhcp_ask()) { K->dormir(wait); if (wait < 16000) wait *= 2; continue; }
+		last = T; wait = 1000; u64 t = K->ticks(), half = dhcp_secs > 0x100000 ? 0x20000000ull : dhcp_secs < 120 ? 60000 : dhcp_secs * 500ull;
+		while (K->ticks() - t < half && T == last && T->state == 2 && T->link) K->dormir(500);
+	}
+}
+static int in_pack(const char *name) {
+	const struct BootInfo *b = K->boot_info(); const u8 *p = (const u8 *)b->pack; if (!p) return 0;
+	for (u32 i = 0; i < *(const u32 *)(p + 16); i++) { const u8 *e = p + 64 + i * 20; u32 k = 0; while (name[k] && e[k] == name[k]) k++; if (!name[k] && !e[k]) return 1; }
+	return 0;
 }
 static void red_tick(void) { pick_card(); u64 now = clock10(); for (u32 i = 0; i < RED_SOCKETS; i++) if (S[i].state != X_IDLE) step(&S[i], now); }
 
@@ -541,16 +601,20 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		S[i].low = k->alloc(1); S[i].rxr = k->alloc(RX_BYTES / 4096); S[i].txr = k->alloc(TX_BYTES / 4096);
 		if (!S[i].low || !S[i].rxr || !S[i].txr) { k->print("RED: sin memoria\n"); return 1; }
 	}
-	R.enviar_ip = s_enviar_ip; R.icmp = 0;
+	R.enviar_ip = s_enviar_ip; R.icmp = 0; R.tcp = 0;
 	R.vistos = vistos; R.vistos_total = 0; R.vistos_desde = k->ticks();
 	R.escuchar = s_escuchar; R.aceptar = s_aceptar; R.dejar = s_dejar;
-	R.magic = RED_MAGIC; R.version = 4; R.ip = MY_IP; R.mask = MY_MASK; R.gateway = MY_GW; R.dns = MY_DNS;
+	R.magic = RED_MAGIC; R.version = 5;
 	R.abiertas = s_abiertas;
 	R.resolver = s_resolver; R.conectar = s_conectar; R.enviar = s_enviar; R.recibir = s_recibir; R.cerrar = s_cerrar;
 	T->recibir(red_rx);
 	k->timer_add(red_tick, 10);
 	k->publish("red", (u64)&R);
 	k->keep();
+	if (in_pack("RED.DHCP") && (dhcp_buf = k->alloc(1))) {
+		dhcp_on = 1; k->tarea(dhcp_task, 0, 4);
+		u64 t = k->ticks(); while (!dhcp_ok && T->link && k->ticks() - t < 5000) k->dormir(20);
+	}
 	show(&R);
 	if (word(&a, "prueba")) prueba(&R, a);
 	return 0;

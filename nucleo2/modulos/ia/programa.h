@@ -19,7 +19,7 @@
 #define PROG_NOTE 2400u
 #define PROG_LISTS "IA/Programacion/ejercicios" /* ejercicios.txt, then ejercicios2.txt ... ejercicios9.txt: each new
                                                       level is a new number, so nothing on the HP is ever overwritten */
-#define PROG_LIST_BYTES 262144u
+#define PROG_LIST_BYTES 524288u   /* 2026-12-18: 256 KiB, levels 1-9 + C + QBasic no longer fitted */
 #define PROG_OUT 8192u
 #define PROG_PER_SESSION 5u
 #define PROG_LOG "IA/Registro/practica.txt"
@@ -569,7 +569,7 @@ static u32 prog_lists(char *list,u32 cap){
  if(ln&&list[ln-1]!='\n'&&ln<cap)list[ln++]='\n';if(ln<cap)ln+=au_read(PROG_QB_LIST,list+ln,cap-ln);
  return ln;
 }
-static u8 prog_failed[512];
+static u8 prog_failed[1024];   /* 2026-12-18: were 512, with level 9 there are ~600 exercises */
 static u64 lab_down;   /* when the Lenovo's lab last did not answer (CLOCK), 0 never */
 static u32 cmd_practica(u32 most){
  if(!code_ready()){prog_why();if(S->sink==TO_CONSOLE)text("IA: Coder esta apagado (boton de Inicio, o: ia encender coder)\n");return 0;}

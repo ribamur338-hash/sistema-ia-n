@@ -12,6 +12,7 @@
  * Started by whoever needs it first (the editor, the explorer...); it stays resident. */
 #include "../../include/kapi.h"
 #include "../../include/disco.h"
+#include "../../include/pci.h"
 __attribute__((used)) const char mod_ayuda[] = "Disco de datos (lo arranca quien lo necesita, por ejemplo el editor)";
 typedef unsigned short u16;
 
@@ -40,52 +41,39 @@ static void move(void *p, const void *q, u64 n) { u8 *d = p; const u8 *s = q; wh
 static int same(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
 static u32 cfg(u32 b, u32 off) { __asm__ volatile("outl %0,%1" :: "a"(0x80000000u | (b << 8) | off), "d"((u16)0xcf8)); u32 v; __asm__ volatile("inl %1,%0" : "=a"(v) : "d"((u16)0xcfc)); return v; }
 static void cmdreg(u32 b, u16 v) { __asm__ volatile("outl %0,%1" :: "a"(0x80000000u | (b << 8) | 4), "d"((u16)0xcf8)); __asm__ volatile("outw %0,%1" :: "a"(v), "d"((u16)0xcfc)); }
-static u32 rd(u32 r) { return *(volatile u32 *)(abar + r); }
-static void wr(u32 r, u32 v) { *(volatile u32 *)(abar + r) = v; }
-static int wait(u32 r, u32 mask, u32 want) { for (u32 i = 0; i < 4000000; i++) { if ((rd(r) & mask) == want) return 1; __asm__ volatile("pause"); } return 0; }
-static void port_stop(u32 p) { u32 b = 0x100 + p * 0x80; wr(b + 0x18, rd(b + 0x18) & ~1u); wait(b + 0x18, 1u << 15, 0); wr(b + 0x18, rd(b + 0x18) & ~16u); wait(b + 0x18, 1u << 14, 0); }
-static int port_start(u32 p) {
-	u32 b = 0x100 + p * 0x80; port_stop(p);
-	if (rd(b + 0x18) & (1u << 15 | 1u << 14)) return 0;
-	wr(b, (u32)(u64)CMD); wr(b + 4, 0); wr(b + 8, (u32)(u64)(CMD + 0x400)); wr(b + 12, 0); wr(b + 0x14, 0); wr(b + 0x30, ~0u); wr(b + 0x10, ~0u);
-	wr(b + 0x18, rd(b + 0x18) | 16u);
-	if (!wait(b + 0x20, 0x88, 0)) return 0;
-	wr(b + 0x18, rd(b + 0x18) | 1u); return 1;
-}
-static int io(u32 p, void *data, u8 cmd, u64 lba, u32 count, u32 bytes, u32 write) {
-	u32 b = 0x100 + p * 0x80; volatile u32 *h = (void *)CMD; volatile u8 *f = (void *)(CMD + 0x500); volatile u32 *prd = (void *)(CMD + 0x580);
-	zero(CMD, 1024 + 256 + 256);
-	h[0] = 5 | (write ? 1u << 6 : 0) | (bytes ? 1u << 16 : 0); h[2] = (u32)(u64)(CMD + 0x500);
-	f[0] = 0x27; f[1] = 0x80; f[2] = cmd; f[4] = (u8)lba; f[5] = (u8)(lba >> 8); f[6] = (u8)(lba >> 16); f[7] = 0x40; f[8] = (u8)(lba >> 24); f[9] = (u8)(lba >> 32); f[10] = (u8)(lba >> 40); f[12] = (u8)count; f[13] = (u8)(count >> 8);
-	if (bytes) { u64 a = (u64)data; prd[0] = (u32)a; prd[1] = (u32)(a >> 32); prd[3] = bytes - 1; }
-	__asm__ volatile("mfence" ::: "memory"); wr(b + 0x10, ~0u); wr(b + 0x38, 1);
-	for (u32 i = 0; i < 40000000; i++) { if (rd(b + 0x10) & (1u << 30)) return 0; if (!(rd(b + 0x38) & 1)) return !(rd(b + 0x20) & 1); __asm__ volatile("pause"); }
-	return 0;
-}
+#include "../../include/ahci.h"
+#include "../../include/nvme.h"
+static u32 is_nvme, nsid;
+/* One transfer, on the kind of disk that is open. */
+static int xfer(void *data, u64 lba, u32 count, u32 write) { return is_nvme ? nv_io(nsid, data, lba, count, write) : io(port, data, write ? 0x35 : 0x25, lba, count, count * 512, write); }
+static int flush(void) { return is_nvme ? nv_flush(nsid) : io(port, 0, 0xea, 0, 0, 0, 0); }
 /* The padlock: every disk access goes through here. */
 static int blk(void *data, u64 lba, u32 count, u32 write) {
 	if (!count || lba + count > S.sectors) return 0;
 	/* Below the data partition only from d_aplicar, after its checks, and never the key's sector. */
 	if (write && lba < DATA_LBA && (!sys_write || lba + count > KEY_LBA)) return 0;
-	if (((u64)data & 1) || (u64)data + count * 512ull > 0x100000000ull) {   /* odd or above 4 GiB: through BUF */
-		if (count * 512u > BUF_BYTES || data == BUF) return 0;
+	if (((u64)data & (is_nvme ? 3 : 1)) || (u64)data + count * 512ull > 0x100000000ull) {   /* odd or above 4 GiB: through BUF */
+		if (data == BUF) return 0;
+		if (count * 512ull > BUF_BYTES) {     /* 2026-12-18: bigger than BUF failed; now in pieces */
+			for (u32 i = 0; i < count; i += 960) { u32 c = count - i > 960 ? 960 : count - i; if (!blk((u8 *)data + i * 512ull, lba + i, c, write)) return 0; }
+			return 1;
+		}
 		if (write) move(BUF, data, count * 512ull);
-		if (!io(port, BUF, write ? 0x35 : 0x25, lba, count, count * 512, write)) return 0;
+		if (!xfer(BUF, lba, count, write)) return 0;
 		if (!write) move(data, BUF, count * 512ull);
-		return !write || io(port, 0, 0xea, 0, 0, 0, 0);
+		return !write || flush();
 	}
 	if (count > 128) {                    /* one PRD entry holds 4 MiB at most: big transfers in 64 KiB pieces */
 		for (u32 i = 0; i < count; i += 128) { u32 c = count - i > 128 ? 128 : count - i; if (!blk((u8 *)data + i * 512ull, lba + i, c, write)) return 0; }
 		return 1;
 	}
-	if (!io(port, data, write ? 0x35 : 0x25, lba, count, count * 512, write)) return 0;
-	return !write || io(port, 0, 0xea, 0, 0, 0, 0);
+	if (!xfer(data, lba, count, write)) return 0;
+	return !write || flush();
 }
-static int disk_open(void) {
-	u32 id = 0;
-	for (u32 s = 0; s < 32 * 8 && !id; s++) if ((cfg(s, 8) >> 8) == 0x010601) id = s + 1;
-	if (!id) { error("No hay controladora AHCI"); return 0; }
-	bdf = id - 1;
+/* Only a disk installed by Sistema IA Ñ: partition 2, type 0xDB, right after the system. */
+static int ours(void) { return blk(BUF, 0, 1, 0) && BUF[0x1FE] == 0x55 && BUF[0x1FF] == 0xAA && BUF[0x1D2] == 0xDB && *(u32 *)(BUF + 0x1D6) == DATA_LBA; }
+static int ahci_open(u32 id) {
+	bdf = id; is_nvme = 0;
 	u32 bar = cfg(bdf, 0x24); old_cmd = cfg(bdf, 4) & 0xffff;
 	if (!(bar & ~0xfu) || (bar & 1)) { error("Registros del disco no disponibles"); return 0; }
 	abar = bar & ~0xfu;
@@ -102,15 +90,27 @@ static int disk_open(void) {
 		volatile u16 *w = (void *)BUF;
 		if (io(p, BUF, 0xec, 0, 0, 512, 0)) {
 			port = p; S.sectors = (u64)w[100] | (u64)w[101] << 16 | (u64)w[102] << 32;
-			/* Only a disk installed by Sistema IA Ñ: partition 2, type 0xDB, right after the system. */
-			if (blk(BUF, 0, 1, 0) && BUF[0x1FE] == 0x55 && BUF[0x1FF] == 0xAA && BUF[0x1D2] == 0xDB && *(u32 *)(BUF + 0x1D6) == DATA_LBA) return 1;
+			if (ours()) return 1;
 		}
 		port_stop(p);
 	}
-	error("No hay particion de datos de Sistema IA \245");
 	cmdreg(bdf, (u16)old_cmd); return 0;
 }
-static void disk_close(void) { port_stop(port); cmdreg(bdf, (u16)old_cmd); }
+static int nvme_open(u32 id) {
+	if (!nv_start(K, id)) return 0;
+	is_nvme = 1;
+	for (u32 n = 1; n <= NV.count && n <= 16; n++) { S.sectors = nv_sectors(n, BUF); if (!S.sectors) continue; nsid = n; if (ours()) return 1; }
+	is_nvme = 0; return 0;
+}
+/* 2026-12-18 (other PCs): every SATA controller, then every NVMe one, on any bus. The HP's is the first it looks at. */
+static int disk_open(void) {
+	u32 n = 0;
+	for (u32 i = 0; i < 8; i++) { u32 b = pci_clase(0x010601, 0xffffff, i); if (b >= PCI_END) break; n++; if (ahci_open(b)) return 1; }
+	for (u32 i = 0; i < 8; i++) { u32 b = pci_clase(0x010802, 0xffffff, i); if (b >= PCI_END) break; n++; if (nvme_open(b)) return 1; }
+	error(n ? "No hay particion de datos de Sistema IA \245" : pci_clase(0x010400, 0xffff00, 0) < PCI_END ? "El disco esta en modo RAID: pon AHCI en la BIOS" : "No hay controladora de disco AHCI ni NVMe");
+	return 0;
+}
+static void disk_close(void) { if (is_nvme) return; port_stop(port); cmdreg(bdf, (u16)old_cmd); }
 static int super_ok(void) { const struct Super *s = (void *)BUF; return blk(BUF, DATA_LBA, 1, 0) && s->magic == MAGIC && s->sectors == S.sectors; }
 static int dir_load(void) { for (u32 i = 0; i < DIR_SECTORS; i += 64) if (!blk((u8 *)DIR + i * 512ull, DIR_LBA + i, 64, 0)) return 0; return 1; }
 /* One entry's sector goes out last: a power cut leaves the previous version of the file. */
@@ -251,16 +251,24 @@ static int lock(void) {
 		__asm__ volatile("pause");
 	}
 }
+static u32 ceded;
 static void unlock(void) { __atomic_store_n(&lk, 0u, __ATOMIC_RELEASE); }
-static int l_abrir(void) { if (!lock()) return 0; int r = d_abrir(); unlock(); return r; }
-static void l_cerrar(void) { if (!lock()) return; d_cerrar(); unlock(); }
-static int l_leer(u64 lba, void *data, u32 count) { if (!lock()) return 0; int r = d_leer(lba, data, count); unlock(); return r; }
-static int l_escribir(const char *name, const u8 *data, u64 bytes) { if (!lock()) return 0; int r = d_escribir(name, data, bytes); unlock(); return r; }
-static u64 l_reservar(u64 bytes) { if (!lock()) return 0; u64 r = d_reservar(bytes); unlock(); return r; }
-static int l_escribir_lba(u64 lba, const void *data, u32 count) { if (!lock()) return 0; int r = d_escribir_lba(lba, data, count); unlock(); return r; }
-static int l_anotar(const char *name, u64 lba, u64 bytes) { if (!lock()) return 0; int r = d_anotar(name, lba, bytes); unlock(); return r; }
-static int l_borrar(const char *name) { if (!lock()) return 0; int r = d_borrar(name); unlock(); return r; }
-static int l_aplicar(const u8 *pkg, u64 bytes) { if (!lock()) return 0; int r = d_aplicar(pkg, bytes); unlock(); return r; }
+static int lock_(void) { if (!lock()) return 0; if (ceded) { unlock(); error("Disco en uso por el instalador"); return 0; } return 1; }
+static int l_abrir(void) { if (!lock_()) return 0; int r = d_abrir(); unlock(); return r; }
+static void l_cerrar(void) { if (!lock()) return; if (!ceded) d_cerrar(); else if (opened) opened--; unlock(); }
+static void l_soltar(int on) {
+	if (!lock()) return;
+	if (on && !ceded) { ceded = 1; if (opened) disk_close(); NV.on = 0; }
+	else if (!on && ceded) { ceded = 0; if (opened && (!disk_open() || !super_ok() || !dir_load())) opened = 0; }
+	unlock();
+}
+static int l_leer(u64 lba, void *data, u32 count) { if (!lock_()) return 0; int r = d_leer(lba, data, count); unlock(); return r; }
+static int l_escribir(const char *name, const u8 *data, u64 bytes) { if (!lock_()) return 0; int r = d_escribir(name, data, bytes); unlock(); return r; }
+static u64 l_reservar(u64 bytes) { if (!lock_()) return 0; u64 r = d_reservar(bytes); unlock(); return r; }
+static int l_escribir_lba(u64 lba, const void *data, u32 count) { if (!lock_()) return 0; int r = d_escribir_lba(lba, data, count); unlock(); return r; }
+static int l_anotar(const char *name, u64 lba, u64 bytes) { if (!lock_()) return 0; int r = d_anotar(name, lba, bytes); unlock(); return r; }
+static int l_borrar(const char *name) { if (!lock_()) return 0; int r = d_borrar(name); unlock(); return r; }
+static int l_aplicar(const u8 *pkg, u64 bytes) { if (!lock_()) return 0; int r = d_aplicar(pkg, bytes); unlock(); return r; }
 
 u64 mod_main(const struct Kapi *k, const char *args) {
 	(void)args;
@@ -271,7 +279,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (!CMD || !BUF || !DIR || (u64)CMD >= 0x100000000ull || (u64)BUF + BUF_BYTES > 0x100000000ull || (u64)DIR + MAX_FILES * sizeof(struct Entry) > 0x100000000ull) {
 		k->print("DISCO: sin memoria por debajo de 4 GiB.\n"); return 1;
 	}
-	S.magic = DISCO_MAGIC; S.version = 2; S.aplicar = l_aplicar; S.abrir = l_abrir; S.cerrar = l_cerrar; S.leer = l_leer; S.escribir = l_escribir; S.borrar = l_borrar; S.dir = DIR; S.reservar = l_reservar; S.escribir_lba = l_escribir_lba; S.anotar = l_anotar;
+	S.magic = DISCO_MAGIC; S.version = 3; S.soltar = l_soltar; S.aplicar = l_aplicar; S.abrir = l_abrir; S.cerrar = l_cerrar; S.leer = l_leer; S.escribir = l_escribir; S.borrar = l_borrar; S.dir = DIR; S.reservar = l_reservar; S.escribir_lba = l_escribir_lba; S.anotar = l_anotar;
 	k->publish("disco", (u64)&S);
 	k->keep();
 	return 0;

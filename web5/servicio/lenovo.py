@@ -148,13 +148,16 @@ def listen(args):
     def serve_control():
         while True:
             c, _ = control.accept()
-            with c, c.makefile('rwb') as f:
-                try:
-                    res = answer(link, json.loads(f.readline()))
-                except Exception as e:
-                    res = {'error': str(e)}
-                f.write(json.dumps(res).encode() + b'\n')
-                f.flush()
+            try:   # 2026-12-18: an order cut short on this side killed this thread and no other order was heard
+                with c, c.makefile('rwb') as f:
+                    try:
+                        res = answer(link, json.loads(f.readline()))
+                    except Exception as e:
+                        res = {'error': str(e)}
+                    f.write(json.dumps(res).encode() + b'\n')
+                    f.flush()
+            except OSError:
+                pass
 
     threading.Thread(target=serve_control, daemon=True).start()
 

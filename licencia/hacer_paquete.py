@@ -1,12 +1,12 @@
 """Monta el paquete para repartir Sistema IA Ñ con la GPL v3 (2026-12-17, usuario: «preparalo para licenciar»).
 Copia trabajo_fuentes a ../Sistema_IA_N_<versión> sin la clave de servicio, sin imágenes, binarios, copias ni pruebas,
 pone el aviso de autor en los archivos propios (los de terceros quedan como vienen) y añade LICENSE, AUTORES y TERCEROS.
-Uso: python hacer_paquete.py"""
+Uso: python hacer_paquete.py [CARPETA]"""
 import os, re, shutil, sys, pathlib, collections
 L = pathlib.Path(__file__).resolve().parent          # trabajo_fuentes/licencia
 SRC = L.parent                                       # trabajo_fuentes
 VERSION = (L / 'VERSION').read_text().strip()        # súbela en cada versión que se reparta
-DST = SRC.parent / f'Sistema_IA_N_{VERSION}'
+DST = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else SRC.parent / f'Sistema_IA_N_{VERSION}'
 TEXTO = {'.c', '.h', '.S', '.s', '.py', '.sh', '.ps1', '.ld', '.md', '.txt', '.js', '.html', '.css', '.idl', '.cpp',
          '.hpp', '.y', '.l', '.inc', '.bnd', '.mk', '.json', '.cfg', '.lds'}
 NOMBRES = {'Makefile', 'LICENSE', 'COPYING', 'README', 'LEEME'}
@@ -48,6 +48,9 @@ for root, dirs, files in os.walk(SRC):
     rel_root = pathlib.Path(root).relative_to(SRC).as_posix()
     rel_root = '' if rel_root == '.' else rel_root + '/'
     dirs[:] = [d for d in dirs if not FUERA_DIR.search(rel_root + d)]
+    if not rel_root:   # restos de los primeros núcleos en la raíz: la compilación actual no los usa (17-dic)
+        dirs[:] = [d for d in dirs if d not in ('src', 'web', 'tls', 'es')]
+        files = [f for f in files if f not in ('http47.c', 'build_web.ps1')]
     for f in files:
         rel = rel_root + f
         if f in FUERA_ARCH or f.endswith('.espera'): continue
@@ -65,8 +68,9 @@ for root, dirs, files in os.walk(SRC):
         out = DST / rel; out.parent.mkdir(parents=True, exist_ok=True); out.write_bytes(data)
         cuenta[rel.split('/')[0]] += len(data)
         if len(data) > 1 << 20: grandes.append((len(data), rel))
-for f in ('LICENSE', 'AUTORES.md', 'TERCEROS.md', 'LEEME.md', 'VERSION'):
+for f in ('LICENSE', 'AUTORES.md', 'TERCEROS.md', 'README.md', 'VERSION'):
     shutil.copy(L / f, DST / f)
+shutil.copytree(L / 'capturas', DST / 'capturas')
 print(f'Archivos con aviso: {avisos}; de terceros sin tocar: {terceros}')
 for k, v in cuenta.most_common(): print(f'  {k}: {v >> 10} KiB')
 for n, r in sorted(grandes, reverse=True)[:10]: print(f'  grande: {r} {n >> 10} KiB')

@@ -667,12 +667,16 @@ static u64 srv_run(const char *line){
  return r;
 }
 
+/* 2026-12-18 (other PCs): without AVX2 and FMA the engine cannot run and its first instruction stopped the system. */
+static u64 sin_avx2(const char *line){(void)line;K->print("La IA no puede funcionar en este PC: el procesador no tiene AVX2 (hace falta uno de 2013 o posterior).\n");return 1;}
+
 u64 mod_main(const struct Kapi *k,const char *args){
  K=k;
  /* The one in memory takes the line. */
  struct Ia *r=(struct Ia *)k->find("ia");
  if(r&&r->magic==IA_SRV_MAGIC)return r->orden(args?args:"");
  if(!KAPI_HAS(k,keep)){k->print("IA necesita una tabla de enlaces mas nueva.\n");return 1;}
+ if(!cpu_avx2()){SRV.magic=IA_SRV_MAGIC;SRV.version=3;SRV.orden=sin_avx2;k->publish("ia",(u64)&SRV);k->keep();return sin_avx2("");}
  const struct BootInfo *b=k->boot_info();
  if(b->framebuffer&&b->bpp==32){VV.width=b->width;VV.height=b->height;VV.pitch=b->pitch;VV.bpp=32;VV.rp=16;VV.gp=8;VV.bp=0;VV.rs=VV.gs=VV.bs=8;VV.virt=b->framebuffer;}
  /* The disk buffer first, while the low memory is free: DISCO.MOD reaches only below 4 GiB. */

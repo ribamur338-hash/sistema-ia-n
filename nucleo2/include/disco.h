@@ -30,5 +30,7 @@ struct Disco {
 	 * right and every block on the disk is the expected old one (or already the new one); read back after.
 	 * pkg: "SAIPARTE" sector, 63 table sectors, the 16 KiB blocks, 32-byte tag; below 4 GiB. 1 = installed. */
 	int (*aplicar)(const u8 *pkg, u64 bytes);
+	/* Version 3 (2026-12-18): 1 = the disk is left alone (INSTALAR.MOD is at work), 0 = taken back. */
+	void (*soltar)(int on);
 };
 #endif

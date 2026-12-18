@@ -9,6 +9,7 @@
  * The codec: every output pin that is connected (line out, speaker, headphones) is joined to a DAC through its
  * connection list, everything on the way powered and unmuted; all those DACs take stream 1. */
 #include "../../include/kapi.h"
+#include "../../include/pci.h"
 #include "../../include/disco.h"
 #include "../../include/audio.h"
 #include "../../include/video.h"
@@ -66,12 +67,13 @@ static int controller_start(u32 nth) {
 	u32 id = 0;
 	/* The NTH HD Audio controller (2026-11-22: the HP has two, the processor's HDMI one first, then the chipset's). */
 	for (u32 s = 0, seen = 0; s < 256 * 8 && !id; s++) { u32 c = cfg(s, 8); if ((c >> 16) == 0x0403 && cfg(s, 0) != 0xffffffffu && seen++ == nth) id = s + 1; }
+	if (!id) { u32 b = pci_clase(0x040300, 0xffff00, nth); if (b < PCI_END) id = b + 1; }   /* 2026-12-18: on any bus */
 	if (!id) { fail("No hay tarjeta de sonido Intel HDA"); return 0; }
 	bdf = id - 1;
 	u32 bar = cfg(bdf, 0x10); u64 base = bar & ~0xfu;
 	if ((bar & 6) == 4) base |= (u64)cfg(bdf, 0x14) << 32;
 	if (!base || (bar & 1)) { fail("La tarjeta de sonido no da sus registros"); return 0; }
-	if (!K->map_uncached(base, 0x4000)) { fail("No se pueden usar los registros de la tarjeta de sonido"); return 0; }
+	if (!(base = KAPI_HAS(K, mapear) ? K->mapear(base, 0x4000) : K->map_uncached(base, 0x4000) ? base : 0)) { fail("No se pueden usar los registros de la tarjeta de sonido"); return 0; }
 	HD = (volatile u8 *)base;
 	cfg_w16(bdf, 4, (u16)((cfg(bdf, 4) & 0xffff) | 6));
 	/* Intel: the controller must look through the processor's cache (snoop), as Linux sets it: TCSEL 0 and the

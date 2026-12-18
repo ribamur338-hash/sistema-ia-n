@@ -15,6 +15,7 @@
  *    which the interface calls about once a second (enumerating waits, so it never runs in the interrupt).
  * Run once: "usb". It stays resident (keep). Messages on screen say what failed, with the old error codes. */
 #include "../../include/kapi.h"
+#include "../../include/pci.h"
 __attribute__((used)) const char mod_ayuda[] = "Teclado y rat\242n USB (lo arranca la interfaz)";
 #include "../../include/raton.h"
 #include "../../include/teclas.h"
@@ -567,6 +568,7 @@ static u64 bar_size(u32 bdf, u32 lo, u32 hi64) {
 static int uinitialize(volatile struct Uh *h) {
 	u32 bdf = 0xffffffff;
 	for (u32 i = 0; i < 256; i++) { u32 id = upci(i, 0); if ((id & 65535) == 65535) continue; if ((upci(i, 8) >> 8) == 0x0c0330) { bdf = i; break; } }
+	if (bdf == 0xffffffff) { u32 b = pci_clase(0x0c0330, 0xffffff, 0); if (b < PCI_END) bdf = b; }   /* 2026-12-18: behind a bridge (AMD) */
 	if (bdf == 0xffffffff) { h->error = 1; return 0; }
 	h->bdf = bdf; h->pci_id = upci(bdf, 0);
 	u32 lo = upci(bdf, 16);
@@ -583,8 +585,8 @@ static int uinitialize(volatile struct Uh *h) {
 		const volatile u64 *e = (void *)(0x5010ull + i * 24); u64 end = e[0] + e[1];
 		if (((volatile u32 *)e)[4] == 1 && bar < end && bar + h->aperture > e[0]) { h->error = 14; return 0; }
 	}
-	if (!K->map_uncached(bar, h->aperture)) { h->error = 15; return 0; }
-	h->mmio = bar;
+	h->mmio = KAPI_HAS(K, mapear) ? K->mapear(bar, h->aperture) : K->map_uncached(bar, h->aperture) ? bar : 0;
+	if (!h->mmio) { h->error = 15; return 0; }
 	u64 m = h->mmio; u32 cap = ur(m), params = ur(m + 4), hc = ur(m + 16), dboff = ur(m + 20) & ~3u, rtoff = ur(m + 24) & ~31u;
 	u32 length = cap & 255, ports = params >> 24;
 	if (length < 32 || length > 128 || !ports || ports > 64 || (params & 255) < UH_MAX || dboff > h->aperture - 20 || rtoff > h->aperture - 64 || length + 0x400 + ports * 16 > h->aperture) { h->error = 4; return 0; }

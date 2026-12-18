@@ -59,6 +59,9 @@ struct Kapi {
 	const void *(*procesos)(void);      /* struct ProcInfo */
 	int  (*parar)(u32 place);           /* pause a module's tasks and timers; how many, -1 if none there */
 	int  (*reanudar)(u32 place);        /* give them back; how many, -1 if none there */
+	/* 2026-12-18, other PCs: device registers at any physical address. Returns the address to use (the same one
+	 * when it is inside the map, as always on the HP), 0 if it cannot. Takes the place of map_uncached. */
+	u64  (*mapear)(u64 phys, u64 bytes);
 };
 #define KAPI_HAS(k, field) ((k)->count >= ((__builtin_offsetof(struct Kapi, field) / 8) - 1))
 

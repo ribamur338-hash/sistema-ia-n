@@ -22,6 +22,37 @@ python build.py
 
 El resultado es `SystemAI_NUCLEO2.img`, en la carpeta superior a `nucleo2`. Se puede grabar en un USB o arrancar en QEMU.
 
+Para instalarlo en otros PC, crea después la imagen con arranque UEFI e instalador:
+
+```
+python uefi/hacer_uefi.py
+```
+
+El resultado es `SystemAI_UEFI.img`. Arranca por UEFI y por BIOS, y no lleva la clave de servicio.
+
+## En qué equipos funciona
+
+**Probado en un PC real:** solo en un HP de sobremesa con chipset Intel Q87, arranque por BIOS, disco SATA, red Intel I217-LM, sonido Intel HD Audio y un adaptador Wi-Fi USB con chip Realtek RTL8811CU.
+
+**La imagen para otros PC (`SystemAI_UEFI.img`) solo se ha probado en QEMU.** Si la pruebas en un PC real, cuenta en Issues qué equipo es y qué ha pasado.
+
+| | Probado en QEMU | Escrito, sin probar |
+|---|---|---|
+| Arranque | UEFI y BIOS | |
+| Discos | SATA (AHCI) y NVMe | |
+| Red por cable | Intel e1000 y 82574L, Realtek 8139C+ | Intel 82579, I217-V, I218 e I219; Realtek RTL8111/8168 y RTL8125 |
+| USB | Teclado, ratón y memorias por xHCI (USB 3) | |
+
+**Hace falta:** un procesador x86-64. Para la IA y la voz, uno con AVX2 (2013 o posterior) y memoria de sobra para el modelo.
+
+**No funciona todavía:** Secure Boot (hay que desactivarlo), discos en modo RAID o con sectores de 4096 bytes, la Wi-Fi interna de los portátiles, los paneles táctiles I2C y los puertos USB de equipos sin xHCI.
+
+## Instalar en un disco
+
+1. Graba `SystemAI_UEFI.img` en un USB y arranca el PC desde él. Usarlo desde el USB no borra el disco del PC.
+2. En Inicio pulsa Esc para ir a la consola y escribe `instalar`: salen los discos del PC.
+3. Escribe `instalar` y el número del disco. Pide que escribas `BORRAR` antes de seguir: **se pierde todo lo que haya en ese disco**. Si ya tiene Sistema IA Ñ, pide `ACTUALIZAR` y conserva tus archivos.
+
 ## Modelos de IA
 
 Los modelos no vienen en este paquete: ocupan varios GB y son obra de otros autores. Los tres son de Qwen (Alibaba), con licencia Apache 2.0, y se descargan gratis de Hugging Face. Hay que ponerlos en la raíz del disco de datos de Sistema IA Ñ con el nombre que indica la tabla.

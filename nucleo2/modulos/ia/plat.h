@@ -16,6 +16,7 @@
  * halves); LET_IN opens them for a moment, which is also when the clock, the USB and the network move. */
 #pragma clang diagnostic ignored "-Wunused-function"
 #include "../../include/kapi.h"
+#include "../../include/cpu.h"
 #include "../../include/raton.h"
 #include "../../include/teclas.h"
 #include "../../include/disco.h"

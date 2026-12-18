@@ -493,7 +493,9 @@ static void red_test(void) {
 	NRL = 0; char t[100]; u32 k; u64 t0;
 	struct Red *r = (struct Red *)K->find("red"); if (!r) { K->run("red", ""); r = (struct Red *)K->find("red"); }
 	if (!r || r->magic != RED_MAGIC) { rline("! La red no est\240 lista"); return; }
-	red_draw("Probando el router (192.168.1.1)..."); t0 = K->ticks(); int s = r->conectar("192.168.1.1", 80);
+	char gw[20], msg[60]; k = 0; for (int i = 24; i >= 0; i -= 8) { k = catn(gw, k, (r->gateway >> i) & 255, 20); if (i) k = cat(gw, k, ".", 20); }
+	k = cat(msg, 0, "Probando el router (", 60); k = cat(msg, k, gw, 60); cat(msg, k, ")...", 60);
+	red_draw(r->gateway == 0xC0A80101u ? "Probando el router (192.168.1.1)..." : msg); t0 = K->ticks(); int s = r->conectar(gw, 80);
 	/* A router without a web page still answers (it refuses the connection): it is there. */
 	int alive = s >= 0 || has_ci(r->error, "rechaza");
 	k = cat(t, 0, alive ? "Router: contesta en " : "! Router: no contesta (", 100); if (alive) { k = catn(t, k, K->ticks() - t0, 100); cat(t, k, " ms", 100); if (s >= 0) r->cerrar(s); } else { k = cat(t, k, r->error, 100); cat(t, k, ")", 100); } rline(t);

@@ -1,0 +1,1469 @@
+Apunte: Suma de cuadrados de cifras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Saca las cifras con n % 10 y n = Math.floor(n / 10) hasta que n sea 0, sumando cada cifra por si misma.
+```javascript
+function sumaCuadradosCifras(n) {
+  var s=0;
+  while(n>0) {
+    var d=n%10;
+    s+=d*d;
+    n=Math.floor(n/10)
+  }
+  return s
+}
+```
+Apunte: Numero de Harshad (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Suma las cifras y mira si n % suma es 0.
+```javascript
+function esHarshad(n) {
+  var s=0,m=n;
+  while(m>0) {
+    s+=m%10;
+    m=Math.floor(m/10)
+  }
+  return n%s===0
+}
+```
+Apunte: Persistencia multiplicativa (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Mientras n tenga dos o mas cifras (n > 9): multiplica sus cifras, ese producto es el nuevo n, y suma 1 al contador.
+```javascript
+function persistencia(n) {
+  var c=0;
+  while(n>9) {
+    var p=1;
+    while(n>0) {
+      p*=n%10;
+      n=Math.floor(n/10)
+    }
+    n=p;
+    c++
+  }
+  return c
+}
+```
+Apunte: Conjetura de Goldbach (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Prueba p = 2, 3, 4... y devuelve [p, n-p] en cuanto p y n-p sean los dos primos.
+```javascript
+function goldbach(n) {
+  function p(x) {
+    if(x<2)return false;
+    for(var i=2;i*i<=x;i++)if(x%i===0)return false;
+    return true
+  }
+  for(var a=2;a<=n/2;a++)if(p(a)&&p(n-a))return [a,n-a];
+  return null
+}
+```
+Apunte: Potencia de dos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Si n < 1 no lo es; divide entre 2 mientras sea par; es potencia de dos si queda 1.
+```javascript
+function esPotenciaDeDos(n) {
+  if(n<1)return false;
+  while(n%2===0)n/=2;
+  return n===1
+}
+```
+Apunte: Siguiente capicua (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Prueba n+1, n+2... y para cada uno compara String(k) con su texto al reves.
+```javascript
+function siguienteCapicua(n) {
+  var k=n+1;
+  while(String(k)!==String(k).split("").reverse().join(""))k++;
+  return k
+}
+```
+Apunte: Suma de progresion aritmetica (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: La suma es n * (primero + ultimo) / 2, y el ultimo es a1 + (n-1)*d. Tambien vale un bucle.
+```javascript
+function sumaAritmetica(a,d,n) {
+  return n*(2*a+(n-1)*d)/2
+}
+```
+Apunte: Leer Morse (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Con la tabla de letras a Morse, haz la tabla al reves (codigo a letra). Parte por " / " en palabras y cada palabra por " " en codigos.
+```javascript
+function deMorse(s) {
+  var M= {
+    A:".-",B:"-...",C:"-.-.",D:"-..",E:".",F:"..-.",G:"--.",H:"....",I:"..",J:".---",K:"-.-",L:".-..",M:"--",N:"-.",O:"---",P:".--.",Q:"--.-",R:".-.",S:"...",T:"-",U:"..-",V:"...-",W:".--",X:"-..-",Y:"-.--",Z:"--.."
+  };
+  var R={};
+  for(var k in M)R[M[k]]=k;
+  return s.split(" / ").map(function(w) {
+    return w.split(" ").map(function(c) {
+      return R[c]
+    }).join("")
+  }).join(" ")
+}
+```
+Apunte: Trozo comun mas largo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Tabla L[i][j] = largo del trozo comun que acaba en a[i-1] y b[j-1]: si las letras son iguales vale L[i-1][j-1] + 1, si no 0. Guarda el mayor y donde acaba en a.
+```javascript
+function trozoComun(a,b) {
+  var L=[],m=0,fin=0;
+  for(var i=0;i<=a.length;i++) {
+    L.push([]);
+    for(var j=0;j<=b.length;j++) {
+      L[i][j]=i&&j&&a[i-1]===b[j-1]?L[i-1][j-1]+1:0;
+      if(L[i][j]>m) {
+        m=L[i][j];
+        fin=i
+      }
+    }
+  }
+  return a.slice(fin-m,fin)
+}
+```
+Apunte: Parentesis que sobran (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Lleva la cuenta de "(" abiertos. Un ")" cierra uno si hay abiertos; si no hay, ese ")" sobra. Al final tambien sobran los "(" que quedan abiertos.
+```javascript
+function sobran(s) {
+  var a=0,x=0;
+  for(var c of s) {
+    if(c==="(")a++;
+    else if(c===")") {
+      if(a)a--;
+      else x++
+    }
+  }
+  return a+x
+}
+```
+Apunte: Palabras repetidas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Cuenta cada palabra en un objeto, quedate con las de cuenta mayor que 1 y ordenalas con sort().
+```javascript
+function palabrasRepetidas(s) {
+  var c={};
+  s.split(" ").filter(function(w) {
+    return w
+  }).forEach(function(w) {
+    c[w]=(c[w]||0)+1
+  });
+  return Object.keys(c).filter(function(w) {
+    return c[w]>1
+  }).sort()
+}
+```
+Apunte: Cada palabra al reves (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte por " ", da la vuelta a cada trozo con split("").reverse().join("") y vuelve a unir con " ".
+```javascript
+function cadaPalabraAlReves(s) {
+  return s.split(" ").map(function(w) {
+    return w.split("").reverse().join("")
+  }).join(" ")
+}
+```
+Apunte: Validar direccion IP (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte por "."; tiene que haber 4 trozos, cada uno de 1 a 3 cifras, sin empezar por 0 salvo que sea "0", y con valor hasta 255.
+```javascript
+function esIPv4(s) {
+  var p=s.split(".");
+  return p.length===4&&p.every(function(x) {
+    return x.length>0&&x.length<=3&&x.split("").every(function(c) {
+      return c>="0"&&c<="9"
+    })&&(x==="0"||x[0]!=="0")&&Number(x)<=255
+  })
+}
+```
+Apunte: Ocultar tarjeta (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Repite "*" tantas veces como largo - 4 y pega las 4 ultimas con slice(-4).
+```javascript
+function enmascarar(s) {
+  return s.length<=4?s:"*".repeat(s.length-4)+s.slice(-4)
+}
+```
+Apunte: Contar apariciones solapadas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Busca con indexOf desde la posicion 0; cada vez que lo encuentras suma 1 y vuelve a buscar desde la posicion encontrada + 1.
+```javascript
+function contarApariciones(s,t) {
+  var c=0,i=s.indexOf(t);
+  while(i>=0) {
+    c++;
+    i=s.indexOf(t,i+1)
+  }
+  return c
+}
+```
+Apunte: Expandir rangos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte por ","; si el trozo tiene "-", mete todos los numeros desde el primero hasta el segundo; si no, mete el numero. Texto vacio da [].
+```javascript
+function expandirRangos(s) {
+  var r=[];
+  if(!s)return r;
+  s.split(",").forEach(function(p) {
+    var q=p.split("-");
+    if(q.length===2) {
+      for(var i=Number(q[0]);i<=Number(q[1]);i++)r.push(i)
+    } else r.push(Number(p))
+  });
+  return r
+}
+```
+Apunte: Isla mas grande (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre las casillas; al encontrar un "1" sin visitar, cuenta su isla con una pila (o recursion) visitando los vecinos "1"; guarda el mayor recuento.
+```javascript
+function islaMasGrande(g) {
+  var R=g.length,v={},m=0;
+  for(var r=0;r<R;r++)for(var c=0;c<g[r].length;c++) {
+    if(g[r][c]!=="1"||v[r+","+c])continue;
+    var p=[[r,c]],n=0;
+    v[r+","+c]=1;
+    while(p.length) {
+      var q=p.pop();
+      n++;
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d) {
+        var y=q[0]+d[0],x=q[1]+d[1];
+        if(y>=0&&y<R&&x>=0&&x<g[y].length&&g[y][x]==="1"&&!v[y+","+x]) {
+          v[y+","+x]=1;
+          p.push([y,x])
+        }
+      })
+    }
+    if(n>m)m=n
+  }
+  return m
+}
+```
+Apunte: Contar por tipo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: typeof da "object" para null y para las listas, asi que mira primero x === null y Array.isArray(x); para lo demas usa typeof.
+```javascript
+function contarTipos(a) {
+  var r={};
+  a.forEach(function(x) {
+    var t=x===null?"null":Array.isArray(x)?"array":typeof x;
+    r[t]=(r[t]||0)+1
+  });
+  return r
+}
+```
+Apunte: Clase Visitas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda un objeto pagina -> visitas. masVisitada recorre las claves ordenadas y se queda con la de mas visitas (solo cambia si es estrictamente mayor).
+```javascript
+class Visitas {
+  constructor() {
+    this.c={}
+  }
+  visitar(p) {
+    this.c[p]=(this.c[p]||0)+1
+  }
+  veces(p) {
+    return this.c[p]||0
+  }
+  masVisitada() {
+    var m=null,c=this.c;
+    Object.keys(c).sort().forEach(function(k) {
+      if(m===null||c[k]>c[m])m=k
+    });
+    return m
+  }
+}
+```
+Apunte: Clase Cola circular (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Usa una lista fija de capacidad, un indice de cabeza y un contador: meter escribe en (cabeza + contador) % capacidad; sacar lee en cabeza y la avanza con % capacidad.
+```javascript
+class ColaCircular {
+  constructor(n) {
+    this.a=new Array(n);
+    this.h=0;
+    this.k=0
+  }
+  meter(x) {
+    if(this.k===this.a.length)return false;
+    this.a[(this.h+this.k)%this.a.length]=x;
+    this.k++;
+    return true
+  }
+  sacar() {
+    if(!this.k)return null;
+    var x=this.a[this.h];
+    this.h=(this.h+1)%this.a.length;
+    this.k--;
+    return x
+  }
+  tamano() {
+    return this.k
+  }
+}
+```
+Apunte: Clase Citas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda un objeto por dia con hora -> texto. delDia ordena las horas (como texto "HH:MM" se ordenan bien) y devuelve sus textos.
+```javascript
+class Citas {
+  constructor() {
+    this.d={}
+  }
+  anadir(d,h,t) {
+    var x=this.d[d]||(this.d[d]={});
+    if(h in x)return false;
+    x[h]=t;
+    return true
+  }
+  delDia(d) {
+    var x=this.d[d]||{};
+    return Object.keys(x).sort().map(function(h) {
+      return x[h]
+    })
+  }
+}
+```
+Apunte: Sumas con repeticion (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Ordena los numeros. Recursion con lo que falta y desde que posicion se puede elegir (la misma, para repetir): si falta 0 guarda; si no, prueba cada numero que no pase de lo que falta.
+```javascript
+function sumasConRepeticion(a,t) {
+  a=a.slice().sort(function(x,y) {
+    return x-y
+  });
+  var r=[];
+  function f(i,s,c) {
+    if(s===0) {
+      r.push(c.slice());
+      return
+    }
+    for(var j=i;j<a.length&&a[j]<=s;j++) {
+      c.push(a[j]);
+      f(j,s-a[j],c);
+      c.pop()
+    }
+  }
+  f(0,t,[]);
+  return r
+}
+```
+Apunte: Escalera con coste (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: m[i] = coste minimo para llegar a pisar i = coste[i] + min(m[i-1], m[i-2]). Para pasar del final vale min(m[n-1], m[n-2]).
+```javascript
+function costeEscalera(c) {
+  var a=c[0],b=c[1];
+  for(var i=2;i<c.length;i++) {
+    var x=c[i]+Math.min(a,b);
+    a=b;
+    b=x
+  }
+  return Math.min(a,b)
+}
+```
+Apunte: Bajar por el triangulo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Empieza por la ultima fila y sube: cada numero pasa a valer el mismo mas el menor de sus dos de debajo. Arriba queda la respuesta.
+```javascript
+function bajarTriangulo(t) {
+  var f=t[t.length-1].slice();
+  for(var i=t.length-2;i>=0;i--)for(var j=0;j<=i;j++)f[j]=t[i][j]+Math.min(f[j],f[j+1]);
+  return f[0]
+}
+```
+Apunte: Partir en dos mitades iguales (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Si la suma total es impar, no. Si no, busca si algun grupo suma la mitad: lista de sumas posibles s[0] = true y, para cada numero, de mayor a menor s[c] = s[c] || s[c - numero].
+```javascript
+function partirIgual(a) {
+  var t=0;
+  a.forEach(function(x) {
+    t+=x
+  });
+  if(t%2)return false;
+  t/=2;
+  var s=[true];
+  for(var c=1;c<=t;c++)s[c]=false;
+  a.forEach(function(x) {
+    for(var c2=t;c2>=x;c2--)if(s[c2-x])s[c2]=true
+  });
+  return s[t]
+}
+```
+Apunte: Numero de islas en lista (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Cuenta un tramo nuevo cada vez que aparece un 1 que no tiene un 1 justo antes.
+```javascript
+function tramosDeUnos(a) {
+  var c=0;
+  for(var i=0;i<a.length;i++)if(a[i]===1&&(i===0||a[i-1]!==1))c++;
+  return c
+}
+```
+Apunte: Ultimas palabras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Quita los espacios del final con trim(), parte por " " y mide el ultimo trozo (0 si no hay texto).
+```javascript
+function ultimaPalabraLargo(s) {
+  var p=s.trim().split(" ");
+  return p[p.length-1].length
+}
+```
+Apunte: Ganador de cuatro en raya (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Para cada casilla con ficha, mira las 4 direcciones (derecha, abajo, diagonal abajo-derecha y abajo-izquierda) y comprueba si las 3 siguientes en esa direccion tienen la misma ficha sin salirse del tablero.
+```javascript
+function ganadorCuatro(t) {
+  var D=[[0,1],[1,0],[1,1],[1,-1]];
+  for(var r=0;r<t.length;r++)for(var c=0;c<t[r].length;c++) {
+    var f=t[r][c];
+    if(f===".")continue;
+    for(var d of D) {
+      var k=1;
+      while(k<4) {
+        var y=r+d[0]*k,x=c+d[1]*k;
+        if(y<0||y>=t.length||x<0||x>=t[y].length||t[y][x]!==f)break;
+        k++
+      }
+      if(k===4)return f
+    }
+  }
+  return null
+}
+```
+Apunte: Movimientos de la torre (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Desde la torre avanza en cada una de las 4 direcciones (arriba, abajo, izquierda, derecha) contando casillas "." hasta salir del tablero o encontrar una pieza.
+```javascript
+function movimientosTorre(t,f,c) {
+  var n=0;
+  [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d) {
+    var y=f+d[0],x=c+d[1];
+    while(y>=0&&y<t.length&&x>=0&&x<t[y].length&&t[y][x]===".") {
+      n++;
+      y+=d[0];
+      x+=d[1]
+    }
+  });
+  return n
+}
+```
+Apunte: Mano de poker (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Pasa los valores a numeros y ordenalos; cuenta cuantas veces sale cada valor y ordena esas cuentas de mayor a menor. Color: los 5 palos iguales. Escalera: 5 valores distintos con mayor - menor = 4. Despues mira de la mejor jugada a la peor.
+```javascript
+function manoPoker(m) {
+  var V="23456789TJQKA",v=m.map(function(c) {
+    return V.indexOf(c[0])+2
+  }).sort(function(a,b) {
+    return a-b
+  }),cu={};
+  v.forEach(function(x) {
+    cu[x]=(cu[x]||0)+1
+  });
+  var k=Object.keys(cu).map(function(x) {
+    return cu[x]
+  }).sort(function(a,b) {
+    return b-a
+  }).join("");
+  var col=m.every(function(c) {
+    return c[1]===m[0][1]
+  }),esc=k==="11111"&&v[4]-v[0]===4;
+  if(col&&esc)return "escalera de color";
+  if(k==="41")return "poker";
+  if(k==="32")return "full";
+  if(col)return "color";
+  if(esc)return "escalera";
+  if(k==="311")return "trio";
+  if(k==="221")return "doble pareja";
+  if(k==="2111")return "pareja";
+  return "carta alta"
+}
+```
+Apunte: Valor en blackjack (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Suma los ases como 11 y cuentalos. Mientras la suma pase de 21 y quede algun as contado como 11, resta 10.
+```javascript
+function valorBlackjack(c) {
+  var s=0,a=0;
+  c.forEach(function(x) {
+    if(x==="A") {
+      s+=11;
+      a++
+    } else if(x==="J"||x==="Q"||x==="K")s+=10;
+    else s+=Number(x)
+  });
+  while(s>21&&a) {
+    s-=10;
+    a--
+  }
+  return s
+}
+```
+Apunte: Sumas con dos dados (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Dos bucles de 1 a 6 y cuenta las parejas que dan la suma.
+```javascript
+function formasDosDados(s) {
+  var n=0;
+  for(var a=1;a<=6;a++)for(var b=1;b<=6;b++)if(a+b===s)n++;
+  return n
+}
+```
+Apunte: Piedra papel o tijera (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Un objeto dice a quien gana cada una (piedra gana a tijera, tijera a papel, papel a piedra). Si son iguales, empate; si a gana a b, "a"; si no, "b".
+```javascript
+function ganaPPT(a,b) {
+  var g= {
+    piedra:"tijera",tijera:"papel",papel:"piedra"
+  };
+  return a===b?"empate":g[a]===b?"a":"b"
+}
+```
+Apunte: Palabra del ahorcado (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre la palabra y pon cada letra si esta en la lista (indexOf >= 0) o "_" si no.
+```javascript
+function ahorcado(p,l) {
+  var r="";
+  for(var c of p)r+=l.indexOf(c)>=0?c:"_";
+  return r
+}
+```
+Apunte: Puntos de una palabra (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Pon una tabla de texto por valor y busca en que texto esta cada letra; suma su valor.
+```javascript
+function puntosPalabra(p) {
+  var t= {
+    1:"aeioulnrst",2:"dg",3:"bcmp",4:"fhvwy",5:"k",8:"jx",10:"qz"
+  },s=0;
+  for(var c of p.toLowerCase())for(var k in t)if(t[k].indexOf(c)>=0)s+=Number(k);
+  return s
+}
+```
+Apunte: Fichas de domino seguidas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre desde la segunda ficha y comprueba que su primer numero es igual al segundo de la anterior.
+```javascript
+function dominoSeguido(f) {
+  for(var i=1;i<f.length;i++)if(f[i][0]!==f[i-1][1])return false;
+  return true
+}
+```
+Apunte: Casilla de ajedrez (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: La columna es el codigo de la letra menos el de "a" (charCodeAt). La fila es el numero menos 1.
+```javascript
+function casilla(s) {
+  return [s.charCodeAt(0)-97,Number(s[1])-1]
+}
+```
+Apunte: Salto de caballo valido (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Pasa las dos casillas a columna y fila; el salto es valido si las diferencias absolutas son 1 y 2 o 2 y 1.
+```javascript
+function esSaltoCaballo(a,b) {
+  var x=Math.abs(a.charCodeAt(0)-b.charCodeAt(0)),y=Math.abs(Number(a[1])-Number(b[1]));
+  return x*y===2
+}
+```
+Apunte: Hundir la flota (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda en un objeto las casillas ya disparadas para no contarlas dos veces; cuenta las que tienen "B".
+```javascript
+function aciertosFlota(t,d) {
+  var v={},n=0;
+  d.forEach(function(p) {
+    var k=p[0]+","+p[1];
+    if(v[k])return;
+    v[k]=1;
+    if(t[p[0]]&&t[p[0]][p[1]]==="B")n++
+  });
+  return n
+}
+```
+Apunte: Jugada que gana en tres en raya (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Prueba cada casilla vacia por orden: pon la ficha en una copia del tablero y mira si hay tres en raya en alguna de las 8 lineas.
+```javascript
+function jugadaGanadora(t,j) {
+  var L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]],s=t.join("");
+  for(var i=0;i<9;i++) {
+    if(s[i]!==".")continue;
+    var c=s.slice(0,i)+j+s.slice(i+1);
+    if(L.some(function(l) {
+      return c[l[0]]===j&&c[l[1]]===j&&c[l[2]]===j
+    }))return [Math.floor(i/3),i%3]
+  }
+  return null
+}
+```
+Apunte: Robot que se mueve (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Lleva x e y y cambia uno de los dos segun cada letra.
+```javascript
+function posicionRobot(o) {
+  var x=0,y=0;
+  for(var c of o) {
+    if(c==="N")y++;
+    else if(c==="S")y--;
+    else if(c==="E")x++;
+    else if(c==="O")x--
+  }
+  return [x,y]
+}
+```
+Apunte: Puntos de una diana (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: La distancia al centro es Math.sqrt(x*x + y*y) (o compara x*x + y*y con los radios al cuadrado); mira de dentro afuera.
+```javascript
+function puntosDiana(x,y) {
+  var d=x*x+y*y;
+  return d<=1?10:d<=25?5:d<=100?1:0
+}
+```
+Apunte: Contar frases (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre el texto y cuenta un final cada vez que un caracter es ".", "?" o "!" y el siguiente no lo es.
+```javascript
+function contarFrases(s) {
+  var n=0,f=".?!";
+  for(var i=0;i<s.length;i++)if(f.indexOf(s[i])>=0&&f.indexOf(s[i+1]||"x")<0)n++;
+  return n
+}
+```
+Apunte: Titulo de libro (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte en palabras, pasa cada una a minusculas y, si es la primera o no esta en la lista de palabras pequenas, pon su primera letra en mayuscula.
+```javascript
+function tituloLibro(s) {
+  var p=["de","la","el","los","las","y","en","del"];
+  return s.split(" ").map(function(w,i) {
+    w=w.toLowerCase();
+    return i===0||p.indexOf(w)<0?w.charAt(0).toUpperCase()+w.slice(1):w
+  }).join(" ")
+}
+```
+Apunte: Quitar etiquetas HTML (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre el texto con una marca de "dentro de etiqueta": "<" la enciende, ">" la apaga, y solo copias los caracteres de fuera.
+```javascript
+function quitarEtiquetas(s) {
+  var r="",d=false;
+  for(var c of s) {
+    if(c==="<")d=true;
+    else if(c===">")d=false;
+    else if(!d)r+=c
+  }
+  return r
+}
+```
+Apunte: Texto para direccion web (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Pasa a minusculas y recorre: las letras y cifras se juntan en la palabra actual; cualquier otro caracter cierra la palabra. Une las palabras no vacias con "-".
+```javascript
+function slug(s) {
+  var p=[],w="";
+  for(var c of s.toLowerCase()) {
+    if((c>="a"&&c<="z")||(c>="0"&&c<="9"))w+=c;
+    else {
+      if(w)p.push(w);
+      w=""
+    }
+  }
+  if(w)p.push(w);
+  return p.join("-")
+}
+```
+Apunte: Siglas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte por espacios, quita los trozos vacios y junta la primera letra de cada uno en mayuscula.
+```javascript
+function siglas(s) {
+  return s.split(" ").filter(function(w) {
+    return w
+  }).map(function(w) {
+    return w[0].toUpperCase()
+  }).join("")
+}
+```
+Apunte: Palabras mas cercanas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre las palabras guardando la ultima posicion de a y la de b; cada vez que ves una, si ya viste la otra calcula la distancia y guarda la menor.
+```javascript
+function distanciaPalabras(s,a,b) {
+  var w=s.split(" "),pa=-1,pb=-1,m=-1;
+  w.forEach(function(x,i) {
+    if(x===a)pa=i;
+    if(x===b)pb=i;
+    if(pa>=0&&pb>=0) {
+      var d=Math.abs(pa-pb);
+      if(m<0||d<m)m=d
+    }
+  });
+  return m
+}
+```
+Apunte: Censurar palabras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte por espacios y cambia cada palabra que este en la lista por "*".repeat(su largo); vuelve a unir con espacios.
+```javascript
+function censurar(s,p) {
+  return s.split(" ").map(function(w) {
+    return p.indexOf(w)>=0?"*".repeat(w.length):w
+  }).join(" ")
+}
+```
+Apunte: Limpiar telefono (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Junta las cifras del texto; si el resultado tiene 11 cifras y empieza por "34", devuelve desde la posicion 2.
+```javascript
+function limpiarTelefono(s) {
+  var d="";
+  for(var c of s)if(c>="0"&&c<="9")d+=c;
+  return d.length===11&&d.slice(0,2)==="34"?d.slice(2):d
+}
+```
+Apunte: Control de codigo de barras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Suma las cifras: las de posicion 1, 3, 5... (contando desde 1) por 1 y las de posicion 2, 4, 6... por 3. La cifra de control es (10 - suma % 10) % 10.
+```javascript
+function controlEAN(s) {
+  var t=0;
+  for(var i=0;i<12;i++)t+=Number(s[i])*(i%2?3:1);
+  return (10-t%10)%10
+}
+```
+Apunte: Matricula siguiente (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Si el numero es menor que 9999, sumale 1 y rellena con ceros a 4 cifras. Si no, numero 0000 y suma 1 a las letras como si fueran un numero en base 20 con esas letras: de derecha a izquierda, la que es Z pasa a B y se lleva 1.
+```javascript
+function siguienteMatricula(m) {
+  var L="BCDFGHJKLMNPRSTVWXYZ",n=Number(m.slice(0,4)),l=m.slice(4).split("");
+  if(n<9999)return String(n+1).padStart(4,"0")+l.join("");
+  for(var i=2;i>=0;i--) {
+    var k=L.indexOf(l[i]);
+    if(k<L.length-1) {
+      l[i]=L[k+1];
+      break
+    }
+    l[i]="B"
+  }
+  return "0000"+l.join("")
+}
+```
+Apunte: IBAN en grupos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Quita los espacios con split(" ").join(""), y luego corta trozos de 4 con slice y unelos con " ".
+```javascript
+function ibanEnGrupos(s) {
+  s=s.split(" ").join("");
+  var r=[];
+  for(var i=0;i<s.length;i+=4)r.push(s.slice(i,i+4));
+  return r.join(" ")
+}
+```
+Apunte: Minutos entre horas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Pasa cada hora a minutos (horas*60 + minutos); la diferencia b - a, y si sale negativa sumale 1440 (un dia).
+```javascript
+function minutosEntre(a,b) {
+  function m(s) {
+    var p=s.split(":");
+    return Number(p[0])*60+Number(p[1])
+  }
+  var d=m(b)-m(a);
+  return d<0?d+1440:d
+}
+```
+Apunte: Fecha en palabras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Parte por "-", usa una lista con los nombres de los meses (enero en la posicion 0) y quita los ceros del dia con Number.
+```javascript
+function fechaEnPalabras(s) {
+  var p=s.split("-"),M=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  return Number(p[2])+" de "+M[Number(p[1])-1]+" de "+p[0]
+}
+```
+Apunte: Color a numeros (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Quita el "#"; si tiene 3 cifras, duplica cada una. Luego lee cada pareja con parseInt(pareja, 16).
+```javascript
+function colorANumeros(h) {
+  h=h.slice(1);
+  if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]
+}
+```
+Apunte: Numeros a color (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Cada numero con toString(16) y, si sale una sola cifra, ponle un 0 delante.
+```javascript
+function numerosAColor(r,g,b) {
+  return "#"+[r,g,b].map(function(x) {
+    var h=x.toString(16);
+    return h.length<2?"0"+h:h
+  }).join("")
+}
+```
+Apunte: Mezclar dos colores (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Lee las tres parejas de cada color con parseInt(..., 16), haz la media redondeada y vuelve a escribirla en hexadecimal con dos cifras.
+```javascript
+function mezclarColores(a,b) {
+  var r="#";
+  for(var i=1;i<7;i+=2) {
+    var x=Math.round((parseInt(a.slice(i,i+2),16)+parseInt(b.slice(i,i+2),16))/2).toString(16);
+    r+=x.length<2?"0"+x:x
+  }
+  return r
+}
+```
+Apunte: Tamano legible (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Divide entre 1024 mientras el numero sea 1024 o mas y queden unidades; redondea a un decimal con Math.round(x*10)/10 y pega la unidad.
+```javascript
+function tamanoLegible(n) {
+  var u=["B","KB","MB","GB"],i=0;
+  while(n>=1024&&i<u.length-1) {
+    n/=1024;
+    i++
+  }
+  return Math.round(n*10)/10+" "+u[i]
+}
+```
+Apunte: Hace cuanto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Compara con 86400, 3600 y 60, de mayor a menor; divide con Math.floor y elige la palabra en singular o plural.
+```javascript
+function haceCuanto(s) {
+  var u=[[86400,"dia"],[3600,"hora"],[60,"minuto"],[1,"segundo"]];
+  for(var x of u)if(s>=x[0]||x[0]===1) {
+    var n=Math.floor(s/x[0]);
+    return "hace "+n+" "+x[1]+(n===1?"":"s")
+  }
+}
+```
+Apunte: Hora valida (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Comprueba el largo 5, el ":" en la posicion 2, que el resto sean cifras, y los limites de horas y minutos.
+```javascript
+function esHoraValida(s) {
+  if(s.length!==5||s[2]!==":")return false;
+  for(var i of [0,1,3,4])if(s[i]<"0"||s[i]>"9")return false;
+  return Number(s.slice(0,2))<24&&Number(s.slice(3))<60
+}
+```
+Apunte: Contrasena segura (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre la clave con tres marcas (mayuscula, minuscula, cifra) y comprueba al final el largo y las tres marcas.
+```javascript
+function esSegura(s) {
+  var M=false,m=false,d=false;
+  for(var c of s) {
+    if(c>="A"&&c<="Z")M=true;
+    else if(c>="a"&&c<="z")m=true;
+    else if(c>="0"&&c<="9")d=true
+  }
+  return s.length>=8&&M&&m&&d
+}
+```
+Apunte: Raiz por Newton (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Empieza con r = x (o 1 si x es 0) y repite la formula unas 50 veces o hasta que no cambie; redondea con Math.round(r*10000)/10000.
+```javascript
+function raizNewton(x) {
+  if(x===0)return 0;
+  var r=x;
+  for(var i=0;i<60;i++)r=(r+x/r)/2;
+  return Math.round(r*10000)/10000
+}
+```
+Apunte: Pi con una serie (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: El termino k es 4 / (2k + 1) con signo + si k es par y - si es impar.
+```javascript
+function piSerie(n) {
+  var s=0;
+  for(var k=0;k<n;k++)s+=(k%2?-4:4)/(2*k+1);
+  return Math.round(s*10000)/10000
+}
+```
+Apunte: Numero e con una serie (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Lleva el termino actual: empieza en 1 y para cada k lo divides entre k, asi no calculas factoriales enteros.
+```javascript
+function numeroE(n) {
+  var s=1,t=1;
+  for(var k=1;k<=n;k++) {
+    t/=k;
+    s+=t
+  }
+  return Math.round(s*1e6)/1e6
+}
+```
+Apunte: Numero combinatorio (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Multiplica y divide a la vez: r = 1 y para i de 1 a k, r = r * (n - k + i) / i. Cada paso da un entero.
+```javascript
+function combinatorio(n,k) {
+  if(k<0||k>n)return 0;
+  var r=1;
+  for(var i=1;i<=k;i++)r=r*(n-k+i)/i;
+  return Math.round(r)
+}
+```
+Apunte: Numeros de Lucas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Como Fibonacci pero empezando con a = 2 y b = 1; avanza n veces.
+```javascript
+function lucas(n) {
+  var a=2,b=1;
+  for(var i=0;i<n;i++) {
+    var t=a+b;
+    a=b;
+    b=t
+  }
+  return a
+}
+```
+Apunte: Tribonacci (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda los tres ultimos y avanza: el nuevo es la suma de los tres.
+```javascript
+function tribonacci(n) {
+  var a=0,b=0,c=1;
+  for(var i=0;i<n;i++) {
+    var t=a+b+c;
+    a=b;
+    b=c;
+    c=t
+  }
+  return a
+}
+```
+Apunte: Cuadrado perfecto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Sube k desde 0 mientras k*k < n; es cuadrado si al parar k*k === n. (Mas rapido: buscar k por mitades.)
+```javascript
+function esCuadrado(n) {
+  if(n<0)return false;
+  var k=0;
+  while(k*k<n)k++;
+  return k*k===n
+}
+```
+Apunte: Mayor potencia de dos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Empieza en p = 1 y multiplica por 2 mientras p*2 no pase de n.
+```javascript
+function mayorPotenciaDeDos(n) {
+  var p=1;
+  while(p*2<=n)p*=2;
+  return p
+}
+```
+Apunte: Recta por dos puntos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Si las x son iguales es vertical. Si no, pendiente = (y2 - y1) / (x2 - x1) y corte = y1 - pendiente * x1.
+```javascript
+function recta(a,b) {
+  if(a[0]===b[0])return null;
+  var m=(b[1]-a[1])/(b[0]-a[0]);
+  return [m,a[1]-m*a[0]]
+}
+```
+Apunte: Corte de dos rectas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Igualando: x = (b2 - b1) / (m1 - m2) y despues y = m1*x + b1. Si m1 === m2 son paralelas.
+```javascript
+function corteRectas(m1,b1,m2,b2) {
+  if(m1===m2)return null;
+  var x=(b2-b1)/(m1-m2);
+  return [x,m1*x+b1]
+}
+```
+Apunte: Distancia por calles (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Math.abs de la diferencia de las x mas Math.abs de la diferencia de las y.
+```javascript
+function distanciaCalles(a,b) {
+  return Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])
+}
+```
+Apunte: Media ponderada (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Suma nota*peso y suma los pesos por separado; divide y redondea.
+```javascript
+function mediaPonderada(a) {
+  var s=0,p=0;
+  a.forEach(function(x) {
+    s+=x[0]*x[1];
+    p+=x[1]
+  });
+  return Math.round(s/p*100)/100
+}
+```
+Apunte: Nota en palabras (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Una cadena de if comparando de menor a mayor.
+```javascript
+function notaEnPalabras(n) {
+  return n<5?"suspenso":n<7?"aprobado":n<9?"notable":n<10?"sobresaliente":"matricula"
+}
+```
+Apunte: Factura con impuesto (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Base = suma de precio*cantidad. Impuesto = base * tanto / 100. Total = base + impuesto. Redondea cada uno con Math.round(x*100)/100.
+```javascript
+function factura(l,t) {
+  var b=0;
+  l.forEach(function(x) {
+    b+=x[0]*x[1]
+  });
+  function r(x) {
+    return Math.round(x*100)/100
+  }
+  var i=b*t/100;
+  return [r(b),r(i),r(b+i)]
+}
+```
+Apunte: Cuota de un prestamo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Calcula r, aplica la formula con Math.pow(1 + r, -meses) y redondea; trata aparte el interes 0 (la formula dividiria entre 0).
+```javascript
+function cuotaPrestamo(c,i,n) {
+  var r=i/1200,q=r?c*r/(1-Math.pow(1+r,-n)):c/n;
+  return Math.round(q*100)/100
+}
+```
+Apunte: Cambiar de unidad de longitud (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Pasa primero a metros con una tabla (mm 0.001, cm 0.01, m 1, km 1000) y luego divide entre el factor de la unidad final. Redondea a 6 decimales para quitar errores de coma.
+```javascript
+function cambiarUnidad(v,a,b) {
+  var f= {
+    mm:0.001,cm:0.01,m:1,km:1000
+  };
+  return Math.round(v*f[a]/f[b]*1e6)/1e6
+}
+```
+Apunte: Mayores a la derecha (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Para cada posicion recorre las de la derecha y cuenta las mayores.
+```javascript
+function mayoresDerecha(a) {
+  return a.map(function(x,i) {
+    var n=0;
+    for(var j=i+1;j<a.length;j++)if(a[j]>x)n++;
+    return n
+  })
+}
+```
+Apunte: Lista en dientes de sierra (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Calcula el signo de cada diferencia entre vecinos; ninguna puede ser 0 y cada signo tiene que ser el contrario del anterior.
+```javascript
+function esSierra(a) {
+  for(var i=1;i<a.length;i++) {
+    var d=a[i]-a[i-1];
+    if(d===0)return false;
+    if(i>1&&(d>0)===(a[i-1]-a[i-2]>0))return false
+  }
+  return true
+}
+```
+Apunte: Repetidos k veces (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Cuenta con un objeto; despues recorre la lista y guarda cada valor con cuenta k que no hayas guardado ya.
+```javascript
+function repetidosK(a,k) {
+  var c={},r=[];
+  a.forEach(function(x) {
+    c[x]=(c[x]||0)+1
+  });
+  a.forEach(function(x) {
+    if(c[x]===k&&r.indexOf(x)<0)r.push(x)
+  });
+  return r
+}
+```
+Apunte: Iguales mas cercanos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda en un objeto la ultima posicion de cada valor; al volver a verlo calcula la distancia con la anterior y quedate con la menor.
+```javascript
+function igualesCercanos(a) {
+  var u={},m=-1;
+  a.forEach(function(x,i) {
+    if(x in u) {
+      var d=i-u[x];
+      if(m<0||d<m)m=d
+    }
+    u[x]=i
+  });
+  return m
+}
+```
+Apunte: Mayor suma de k seguidos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Suma los k primeros. Despues, para cada paso, suma el que entra y resta el que sale, y guarda la mayor.
+```javascript
+function mayorSumaK(a,k) {
+  var s=0;
+  for(var i=0;i<k;i++)s+=a[i];
+  var m=s;
+  for(var j=k;j<a.length;j++) {
+    s+=a[j]-a[j-k];
+    if(s>m)m=s
+  }
+  return m
+}
+```
+Apunte: Rellenar huecos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre guardando el ultimo valor visto que no es null; al encontrar null, pon ese valor (si ya hubo alguno).
+```javascript
+function rellenarHuecos(a) {
+  var u=null;
+  return a.map(function(x) {
+    if(x!==null) {
+      u=x;
+      return x
+    }
+    return u
+  })
+}
+```
+Apunte: Filas a columnas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre los objetos y, para cada clave, anade el valor a r[clave] (creando la lista la primera vez).
+```javascript
+function aColumnas(a) {
+  var r={};
+  a.forEach(function(o) {
+    for(var k in o)(r[k]||(r[k]=[])).push(o[k])
+  });
+  return r
+}
+```
+Apunte: Tabla a objetos (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Toma la cabecera tabla[0]; para cada fila siguiente crea un objeto poniendo o[cabecera[j]] = fila[j].
+```javascript
+function aObjetos(t) {
+  var h=t[0];
+  return t.slice(1).map(function(f) {
+    var o={};
+    h.forEach(function(k,j) {
+      o[k]=f[j]
+    });
+    return o
+  })
+}
+```
+Apunte: Insertar en lista ordenada (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Busca la primera posicion con un valor mayor o igual que x; si en ella esta x, devuelve una copia; si no, inserta con slice y concat.
+```javascript
+function insertarOrdenado(a,x) {
+  var i=0;
+  while(i<a.length&&a[i]<x)i++;
+  if(a[i]===x)return a.slice();
+  return a.slice(0,i).concat([x],a.slice(i))
+}
+```
+Apunte: Cambios de signo (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Quita los ceros y cuenta las parejas de vecinos con signos distintos (a * b < 0).
+```javascript
+function cambiosSigno(a) {
+  var b=a.filter(function(x) {
+    return x!==0
+  }),n=0;
+  for(var i=1;i<b.length;i++)if(b[i]*b[i-1]<0)n++;
+  return n
+}
+```
+Apunte: Clase Biblioteca (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda un objeto libro -> persona. prestar mira si ya esta; devolver lo borra con delete; prestados filtra las claves cuya persona coincide y las ordena.
+```javascript
+class Biblioteca {
+  constructor() {
+    this.p={}
+  }
+  prestar(l,q) {
+    if(l in this.p)return false;
+    this.p[l]=q;
+    return true
+  }
+  devolver(l) {
+    delete this.p[l]
+  }
+  prestados(q) {
+    var p=this.p;
+    return Object.keys(p).filter(function(l) {
+      return p[l]===q
+    }).sort()
+  }
+}
+```
+Apunte: Clase Marcador (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda dos contadores; punto suma al que toca; resultado une los dos con "-"; ganador los compara.
+```javascript
+class Marcador {
+  constructor() {
+    this.l=0;
+    this.v=0
+  }
+  punto(e) {
+    if(e==="local")this.l++;
+    else this.v++
+  }
+  resultado() {
+    return this.l+"-"+this.v
+  }
+  ganador() {
+    return this.l>this.v?"local":this.v>this.l?"visitante":"empate"
+  }
+}
+```
+Apunte: Clase Cronometro de vueltas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda el momento de la ultima vuelta (empieza en 0); cada vuelta dura t - ultimo. mejor es Math.min de las duraciones.
+```javascript
+class Cronometro {
+  constructor() {
+    this.u=0;
+    this.v=[]
+  }
+  vuelta(t) {
+    this.v.push(t-this.u);
+    this.u=t
+  }
+  vueltas() {
+    return this.v.slice()
+  }
+  mejor() {
+    return this.v.length?Math.min.apply(null,this.v):null
+  }
+}
+```
+Apunte: Clase Lista de tareas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda una lista de objetos {id, texto, hecha}; el id es el largo de la lista + 1; pendientes filtra las no hechas y devuelve los textos.
+```javascript
+class Tareas {
+  constructor() {
+    this.t=[]
+  }
+  anadir(s) {
+    this.t.push({
+      id:this.t.length+1,s:s,h:false
+    });
+    return this.t.length
+  }
+  hecha(i) {
+    this.t.forEach(function(x) {
+      if(x.id===i)x.h=true
+    })
+  }
+  pendientes() {
+    return this.t.filter(function(x) {
+      return !x.h
+    }).map(function(x) {
+      return x.s
+    })
+  }
+}
+```
+Apunte: Clase Votacion (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Cuenta en un objeto. ganador busca el maximo y cuantas opciones lo tienen: si es una sola, esa; si no, null.
+```javascript
+class Votacion {
+  constructor() {
+    this.c={}
+  }
+  votar(o) {
+    this.c[o]=(this.c[o]||0)+1
+  }
+  recuento() {
+    return Object.assign({},this.c)
+  }
+  ganador() {
+    var c=this.c,m=0,g=null,n=0;
+    for(var k in c) {
+      if(c[k]>m) {
+        m=c[k];
+        g=k;
+        n=1
+      } else if(c[k]===m)n++
+    }
+    return n===1?g:null
+  }
+}
+```
+Apunte: Clase Ascensor (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Guarda una lista de llamadas pendientes; llamar mete el piso si no esta; mover saca el primero con shift y lo pone como piso actual.
+```javascript
+class Ascensor {
+  constructor() {
+    this.a=0;
+    this.q=[]
+  }
+  llamar(p) {
+    if(this.q.indexOf(p)<0)this.q.push(p)
+  }
+  mover() {
+    if(!this.q.length)return null;
+    this.a=this.q.shift();
+    return this.a
+  }
+  piso() {
+    return this.a
+  }
+}
+```
+Apunte: Estados de una puerta (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Una tabla de transiciones: para cada estado, que evento lleva a que estado. Para cada evento, si la tabla tiene esa pareja, cambia de estado.
+```javascript
+function estadoPuerta(e) {
+  var T= {
+    cerrada: {
+      abrir:"abierta",bloquear:"bloqueada"
+    },abierta: {
+      cerrar:"cerrada"
+    },bloqueada: {
+      desbloquear:"cerrada"
+    }
+  },s="cerrada";
+  e.forEach(function(x) {
+    if(T[s][x])s=T[s][x]
+  });
+  return s
+}
+```
+Apunte: Ordenacion de Shell (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Para cada salto g: recorre desde g y mueve cada elemento hacia atras de g en g mientras el de g posiciones antes sea mayor (como insercion, pero con saltos).
+```javascript
+function ordenarShell(a) {
+  a=a.slice();
+  for(var g=Math.floor(a.length/2);g>0;g=Math.floor(g/2))for(var i=g;i<a.length;i++) {
+    var x=a[i],j=i;
+    while(j>=g&&a[j-g]>x) {
+      a[j]=a[j-g];
+      j-=g
+    }
+    a[j]=x
+  }
+  return a
+}
+```
+Apunte: Cifrado por columnas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: La columna c tiene las letras de las posiciones c, c+n, c+2n... Junta las columnas de la 0 a la n-1.
+```javascript
+function cifrarColumnas(s,n) {
+  var r="";
+  for(var c=0;c<n;c++)for(var i=c;i<s.length;i+=n)r+=s[i];
+  return r
+}
+```
+Apunte: Bits de Huffman (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Cuenta cuantas veces sale cada letra. Mientras haya mas de una frecuencia: ordena, saca las dos menores, suma su total al resultado y mete esa suma como nueva frecuencia.
+```javascript
+function bitsHuffman(s) {
+  var c={};
+  for(var x of s)c[x]=(c[x]||0)+1;
+  var f=Object.keys(c).map(function(k) {
+    return c[k]
+  }),t=0;
+  while(f.length>1) {
+    f.sort(function(a,b) {
+      return a-b
+    });
+    var m=f.shift()+f.shift();
+    t+=m;
+    f.push(m)
+  }
+  return t
+}
+```
+Apunte: Archivos de un arbol de carpetas (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Funcion recursiva con la ruta hasta aqui: para cada clave, si vale null es archivo (guarda ruta + nombre); si no, entra en la carpeta con ruta + nombre + "/". Al final ordena.
+```javascript
+function rutasArchivos(t) {
+  var r=[];
+  function f(o,p) {
+    for(var k in o) {
+      if(o[k]===null)r.push(p+k);
+      else f(o[k],p+k+"/")
+    }
+  }
+  f(t,"");
+  return r.sort()
+}
+```
+Apunte: Tamano de una carpeta (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recursion: para cada clave, si es numero suma; si es objeto, suma lo que devuelva tamanoCarpeta de ese objeto.
+```javascript
+function tamanoCarpeta(o) {
+  var s=0;
+  for(var k in o)s+=typeof o[k]==="number"?o[k]:tamanoCarpeta(o[k]);
+  return s
+}
+```
+Apunte: Arbol con sangria (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre con una funcion recursiva que recibe el nivel: anade "  ".repeat(nivel) + nombre a la lista de lineas y entra en el objeto con nivel + 1. Une las lineas con "\n".
+```javascript
+function arbolConSangria(t) {
+  var l=[];
+  function f(o,n) {
+    for(var k in o) {
+      l.push("  ".repeat(n)+k);
+      f(o[k],n+1)
+    }
+  }
+  f(t,0);
+  return l.join("\n")
+}
+```
+Apunte: Semanas de un mes (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: El dia de la semana del dia 1: new Date(Date.UTC(anio, mes-1, 1)).getUTCDay() da 0 el domingo; pasalo a 0 el lunes con (d + 6) % 7. Dias del mes: Date.UTC(anio, mes, 0). Filas = Math.ceil((hueco + dias) / 7).
+```javascript
+function semanasDelMes(a,m) {
+  var d=(new Date(Date.UTC(a,m-1,1)).getUTCDay()+6)%7,n=new Date(Date.UTC(a,m,0)).getUTCDate();
+  return Math.ceil((d+n)/7)
+}
+```
+Apunte: Dias laborables (en JavaScript)	profesor
+Ejemplo resuelto, comprobado con su prueba. Usa el nombre exacto que pide el enunciado, no uses module.exports, export, require ni import, y mira los casos de la prueba antes de escribir.
+Idea: Recorre dia a dia con Date.UTC sumando 86400000 milisegundos; cuenta los que tienen getUTCDay() entre 1 y 5.
+```javascript
+function laborables(a,b) {
+  function d(s) {
+    var p=s.split("-");
+    return Date.UTC(Number(p[0]),Number(p[1])-1,Number(p[2]))
+  }
+  var n=0;
+  for(var t=d(a);t<=d(b);t+=86400000) {
+    var w=new Date(t).getUTCDay();
+    if(w>=1&&w<=5)n++
+  }
+  return n
+}
+```

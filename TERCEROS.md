@@ -14,6 +14,7 @@ Estas piezas no son de Sistema IA Ñ. Van incluidas sin cambios en sus avisos y 
 | nsgenbind (archivos generados con Bison) | `linux/ns_host/` | MIT; la parte de Bison, GPL con excepción especial | Enlaces de JavaScript de NetSurf |
 | Datos Unihan (Unicode, Inc.) | `nucleo2/idiomas/unihan/` | Licencia de Unicode v3 | Lecturas de los caracteres chinos |
 | Letras Noto Sans y Noto Sans SC (Google) | se usaron para dibujar las letras rusas y chinas | SIL Open Font License 1.1 | Archivos de letras de los idiomas |
+| Letras VGA de 8x16 (paquete fntcol16 de Joseph Gil, tomadas de SeaBIOS) | `nucleo2/uefi/fuente8x16.txt` | Dominio público | Letras de la consola al arrancar por UEFI |
 | Tiny C Compiler | `linux/tcc_disco/` | LGPL 2.1 o posterior | Compilador de C dentro del sistema |
 
 ## Programas aparte, que se ejecutan dentro de Sistema IA Ñ

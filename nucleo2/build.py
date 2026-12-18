@@ -111,6 +111,11 @@ for folder in sorted((R / 'modulos').iterdir(), key=lambda f: (NUEVOS.index(f.na
         mods.append((name, module(folder)))
         for dat in sorted(folder.glob('*.dat')):   # a module's data, as its own pack entry (LAMAS: the lamas artwork)
             mods.append((dat.stem.upper().encode(), dat.read_bytes()))
+# 2026-12-18: what only the image for other PCs carries (installer, other network cards): compiled aside, never in
+# the HP's pack. uefi/hacer_uefi.py puts them in SystemAI_UEFI.img.
+(OUT / 'otros').mkdir(exist_ok=True)
+for folder in [*(R / 'otros_pc').glob('*'), *map(Path, sys.argv[1:])]:
+    if any(folder.glob('*.c')): (OUT / 'otros' / (folder.name.upper() + '.MOD')).write_bytes(module(folder))
 # The boot list: only the AI and the interface start by themselves (user, 2026-11-14); they call the rest.
 boot = (R / 'arranque.txt').read_text(encoding='ascii')
 runs = [l.split()[0] for l in boot.splitlines() if l.strip() and not l.lstrip().startswith('#')]

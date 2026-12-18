@@ -8,6 +8,7 @@
  * in ring 0 like everything here; its "syscall" lands in lx_entry (LSTAR), which answers the Linux calls with
  * the kernel and DISCO.MOD: memory, the console, the data disk's files, the clock. The kernel is not touched. */
 #include "../../include/kapi.h"
+#include "../../include/cpu.h"
 #include "../../include/disco.h"
 #include "../../include/raton.h"
 #include "../../include/teclas.h"
@@ -46,7 +47,7 @@ static void text(const char *s) { if (quiet) q_add(s, len0(s)); else K->print(s)
 static void dec(u64 v) { if (!quiet) { K->print_dec(v); return; } char b[24]; u32 n = 0; do { b[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) q_add(&b[--n], 1); }
 static u64 rdmsr(u32 m) { u32 lo, hi; __asm__ volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(m)); return (u64)hi << 32 | lo; }
 static void wrmsr(u32 m, u64 v) { __asm__ volatile("wrmsr" :: "c"(m), "a"((u32)v), "d"((u32)(v >> 32))); }
-static u64 rnd(void) { u64 v; for (u32 i = 0; i < 100; i++) { u8 ok; __asm__ volatile("rdrand %0; setc %1" : "=r"(v), "=qm"(ok)); if (ok) return v; } return lx_ticks() * 0x9E3779B97F4A7C15ull; }
+static u64 rnd(void) { u64 v; if (cpu_rdrand()) for (u32 i = 0; i < 100; i++) { u8 ok; __asm__ volatile("rdrand %0; setc %1" : "=r"(v), "=qm"(ok)); if (ok) return v; } return lx_ticks() * 0x9E3779B97F4A7C15ull; }
 
 /* ---- Entry and exit, and the syscall door ----
  * Each thread of the program has its own kernel stack (lx_ktop is the running thread's). A call keeps on it the

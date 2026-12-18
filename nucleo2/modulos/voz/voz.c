@@ -8,6 +8,7 @@
  * Voz/mujer.onnx = sharvard, speaker 1) run by onnx.c; each sentence's sound goes to AUDIO.MOD while the next one is
  * being made. Console: voz [decir TEXTO | callar | hombre | mujer]. */
 #include "../../include/kapi.h"
+#include "../../include/cpu.h"
 #include "../../include/disco.h"
 #include "../../include/audio.h"
 #include "../../include/voz.h"
@@ -146,7 +147,7 @@ static void start(void) {
 static int word(const char **p, const char *w) { const char *s = *p; while (*w) if (*s++ != *w++) return 0; if (*s && *s != ' ') return 0; while (*s == ' ') s++; *p = s; return 1; }
 u64 mod_main(const struct Kapi *k, const char *args) {
 	struct Voz *v = (struct Voz *)k->find("voz");
-	if (!v) { K = k; if (!KAPI_HAS(k, tarea_fin)) { k->print("VOZ necesita el nucleo con tareas.\n"); return 1; } start(); v = &V; }
+	if (!v) { K = k; if (!KAPI_HAS(k, tarea_fin)) { k->print("VOZ necesita el nucleo con tareas.\n"); return 1; } if (!cpu_avx2()) { k->print("La voz necesita un procesador con AVX2.\n"); return 1; } start(); v = &V; }
 	const char *s = args ? args : ""; while (*s == ' ') s++;
 	if (word(&s, "decir")) { if (!v->decir(s)) { k->print("Voz: "); k->print(v->error); k->print("\n"); } return 0; }
 	if (word(&s, "callar")) { v->callar(); return 0; }
