@@ -19,6 +19,7 @@
 #include "../../include/red.h"
 #include "../../include/ia.h"
 #include "../../include/idioma.h"
+#include "../../include/minimo.h"
 __attribute__((used)) const char mod_ayuda[] = "Las lamas (segunda parte de la interfaz); la abre F4";
 typedef short int16_t;
 typedef int int32_t;
@@ -38,10 +39,10 @@ static volatile struct Teclas *tk;
 static u32 tk_tail;
 
 static const char lama_names[10][22] = {"IA", "Archivos", "Internet", "Aplicaciones", "Herramientas", "Configuraci\242n", "Red", "Multimedia", "Juegos", "Salir"};
-static const u8 lama_counts[10] = {5, 4, 12, 6, 2, 5, 7, 4, 5, 3};   /* 2026-12-11: loose options grouped in HERRAM.MOD windows; 2026-12-13: Agenda and QBASIC */
+static const u8 lama_counts[10] = {7, 4, 12, 6, 2, 5, 7, 4, 5, 3};   /* 2026-12-11: loose options grouped in HERRAM.MOD windows; 2026-12-13: Agenda and QBASIC; 2026-12-18: Claude and Codex */
 static const u16 lama_edges[11] = {0, 34, 69, 111, 145, 175, 206, 236, 267, 298, 336};
 static const char lama_options[10][12][26] = {
-	{"Asistente", "Investigaci\242n", "Automatizaci\242n", "Voz", "Estado de la IA"},
+	{"Asistente", "Investigaci\242n", "Automatizaci\242n", "Voz", "Estado de la IA", "Claude", "Codex"},
 	{"Explorar", "Organizar", "Buscar", "Almacenamiento"},
 	{"Buscar", "Navegar", "Navegador alternativo", "Marcadores", "Historial", "Descargas", "Correo web", "V\241deos", "Compras", "Mapas", "Servicios online", "Configuraci\242n"},
 	{"Programas", "Calculadora", "Editor de texto", "Hoja de c\240lculo", "Agenda", "QBASIC"},
@@ -53,14 +54,14 @@ static const char lama_options[10][12][26] = {
 	{"Volver a Inicio", "Reiniciar", "Apagar"}};
 /* The module each option calls, by its console word; "" = no module for it yet. */
 static const char lama_module[10][12][10] = {
-	{"ia", "ia", "ia", "herram", "herram"}, {"archivos", "archivos", "archivos", "herram"}, {"nav", "nav", "linux"}, {"sistema", "calc", "editor", "hoja", "agenda", "qbasic"},
+	{"ia", "ia", "ia", "herram", "herram", "claude", "codex"}, {"archivos", "archivos", "archivos", "herram"}, {"nav", "nav", "linux"}, {"sistema", "calc", "editor", "hoja", "agenda", "qbasic"},
 	{"", "herram"}, {"sistema", "sistema", "sistema", "herram", "remoto"},
 	{"red", "sistema", "sistema", "herram", "herram", "traza", "puertos"}, {"imagenes", "video", "audio", "herram"}, {"damas", "ajedrez", "cuatro", "bloques", "cartas"}, {"", "salir", "salir"}};
 /* What each option says to its module (SISTEMA.MOD has one page per option; IA and Salir, which of theirs).
  * An argument starting with '!' is for a module that only writes on the console (2026-11-28, "mas opciones
  * para las lamas"): the screen is cleared, the module runs, and a key or a click comes back to the lamas. */
 static const char lama_args[10][12][48] = {
-	{"ventana lama", "investigacion lama", "autonomo lama", "voz", "iaestado"},
+	{"ventana lama", "investigacion lama", "autonomo lama", "voz", "iaestado", "ventana", "ventana"},
 	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk2 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama"},
 	{"", "lama"},
 	{"info", "dispositivos", "personalizar", "sonido", "!"},
@@ -224,9 +225,28 @@ static const u8 *pack_entry(const char *name, u32 *bytes) {
 	}
 	return 0;
 }
+/* The minimised programs, in the footer (include/minimo.h): a click brings one back. */
+static struct Minimo *mins(void) { struct Minimo *m = (struct Minimo *)K->find("ventana.min"); return m && m->magic == MINIMO_MAGIC ? m : 0; }
+static u32 chip_n, chip_w, chip_id[MINIMO_MAX + 5];
+/* The ones that are put away in their own way: the AI, the browser and QBASIC. */
+static const struct {char name[16], word[8], args[20];} OWN[5] = {{"Asistente", "ia", "ventana lama"}, {"Navegador", "nav", "lama"}, {"QBASIC", "qbasic", "lama"},
+	{"Automatizaci\242n", "ia", "autonomo lama"}, {"Investigaci\242n", "ia", "investigacion lama"}};
+static int own_away(u32 i) { if (i == 0) return K->find("ia.minimizada") != 0; if (i == 1) return K->find("nav.estado") != 0; if (i >= 3) return K->find("ia.estudio") == i - 2; const volatile int *v = (const volatile int *)K->find("qbasic.vivas"); return v && *v > 0; }
+static void draw_chips(void) {
+	struct Minimo *m = mins(); u32 top = H * 94 / 100; chip_n = 0;
+	for (u32 i = 0; m && i < MINIMO_MAX; i++) if (m->v[i].estado == 2) chip_id[chip_n++] = i;
+	for (u32 i = 0; i < 5; i++) if (own_away(i)) chip_id[chip_n++] = 100 + i;
+	if (!chip_n) return;
+	chip_w = (W - 270 - 210) / chip_n; if (chip_w > 190) chip_w = 190;
+	for (u32 n = 0; n < chip_n; n++) {
+		u32 x = 210 + n * chip_w, e = x + chip_w - 8;
+		fill(x, top + 5, e, H - 5, 0x19cfff); fill(x + 1, top + 6, e - 1, H - 6, 0x0b3a52);
+		text(x + 8, top + (H - top) / 2 - 8, chip_w - 20, chip_id[n] >= 100 ? OWN[chip_id[n] - 100].name : m->v[chip_id[n]].titulo, 0, 0xffffff);
+	}
+}
 static void redraw_all(void) {
 	for (u64 i = 0; i < (u64)W * H; i++) BB[i] = LB[i];
-	lama_card(selected);
+	lama_card(selected); draw_chips();
 	flush(0, 0, W, H);
 	draw_message();
 }
@@ -267,6 +287,18 @@ static void run_text(const char *label, const char *word, const char *args) {
 		__asm__ volatile("hlt");
 	}
 }
+/* The program closed, or was minimised: the lamas again. 1 = it was closed with F1 (Inicio). */
+static int lamas_again(void) {
+	while (K->trykey() >= 0) {}             /* what was typed inside the program stays there */
+	if (tk) tk_tail = tk->head;
+	message = 0;
+	redraw_all();
+	if (K->find("lamas.f1")) { K->publish("lamas.f1", 0); return 1; }   /* a page closed with F1: Inicio */
+	return 0;
+}
+static int same_word(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+/* These have their own way of being put away (their "-" leaves them in memory), or are not windows. */
+static int runs_here(const char *w) { static const char own[6][8] = {"ia", "nav", "linux", "qbasic", "salir", "red"}; for (u32 i = 0; i < 6; i++) if (same_word(w, own[i])) return 1; return !mins(); }
 /* What an option does. 0 = stay, 1 = back to Inicio, 2 = console. */
 static int action(void) {
 	u32 id = selected, opt = option;
@@ -279,15 +311,12 @@ static int action(void) {
 		K->publish("lamas.f1", 0);
 		const char *arg = lama_args[id][opt];
 		if (arg[0] == '!') run_text(lama_options[id][opt], word, arg + 1);
-		else K->run(word, arg);
-		while (K->trykey() >= 0) {}             /* what was typed inside the program stays there */
-		if (tk) tk_tail = tk->head;
-		message = 0;
-		redraw_all();
+		else if (runs_here(word)) K->run(word, arg);
+		else mins()->lanzar(word, arg, lama_options[id][opt]);
+		int f1 = lamas_again();
 		/* The AI's windows tell which function key closed them: F1 is Inicio. */
-		if (id == 0) { const struct Ia *a = (const struct Ia *)K->find("ia"); if (a && a->magic == IA_SRV_MAGIC && a->tecla == TK_F1) return 1; }
-		if (K->find("lamas.f1")) { K->publish("lamas.f1", 0); return 1; }   /* a page closed with F1: Inicio */
-		return 0;
+		if (id == 0 && word[0] == 'i') { const struct Ia *a = (const struct Ia *)K->find("ia"); if (a && a->magic == IA_SRV_MAGIC && a->tecla == TK_F1) return 1; }
+		return f1;
 	}
 	message = "M\242dulo pendiente: a\243n no est\240 adaptado al n\243cleo nuevo. F1 vuelve a Inicio.";
 	draw_message();
@@ -312,7 +341,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (!BB || !LB) { k->print("LAMAS: sin memoria.\n"); return 1; }
 	lama_base();
 	selected = 0; option = 0; message = 0;
-	lama_card(selected);
+	lama_card(selected); draw_chips();
 	flush(0, 0, W, H);
 	volatile struct Raton *m = (volatile struct Raton *)k->find("raton");
 	M = m;
@@ -335,10 +364,12 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			if (down) {
 				pointer_hide();
 				/* The footer: Inicio on the left, Consola on the right (2026-11-27: both went to Inicio). */
-				if ((u32)y >= H * 94 / 100) { if ((u32)x < 200) act = 1; else if ((u32)x >= W - 260) act = 2; }
+				if ((u32)y >= H * 94 / 100) { if ((u32)x < 200) act = 1; else if ((u32)x >= W - 260) act = 2;
+					else if (chip_n && (u32)x >= 210 && ((u32)x - 210) / chip_w < chip_n) { K->publish("lamas.f1", 0); { u32 id = chip_id[((u32)x - 210) / chip_w]; if (id >= 100) K->run(OWN[id - 100].word, OWN[id - 100].args); else mins()->volver(id); } if (lamas_again()) act = 1; seen = m->packets; buttons = m->buttons; x = m->x; y = m->y; }
+				}
 				else if ((u32)y < H * 85 / 100) for (u32 i = 0; i < 10; i++) if ((u32)x >= lama_left(i) && (u32)x < lama_left(i + 1)) {
 					if (i != selected) select_lama(i);
-					else if ((u32)y >= H * 18 / 100) { u32 row = ((u32)y - H * 18 / 100) / (H * 52 / 1000); if (row < lama_counts[i]) { option = row; show_card(); act = action(); } }
+					else if ((u32)y >= H * 18 / 100) { u32 row = ((u32)y - H * 18 / 100) / (H * 52 / 1000); if (row < lama_counts[i]) { option = row; show_card(); act = action(); seen = m->packets; buttons = m->buttons; x = m->x; y = m->y; } }
 					break;
 				}
 				pointer_show(x, y);
@@ -357,7 +388,8 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		if (c == 27) act = 2;
 		else if (c == 5) act = 1;                       /* F1, as the console gives it */
 		else if (c == 9) { pointer_hide(); select_lama((selected + 1) % 10); if (m && m->ready) pointer_show(m->x, m->y); }
-		else if (c == 10) { pointer_hide(); act = action(); if (m && m->ready) pointer_show(m->x, m->y); }
+		/* The click that closed or minimised the program is not one on the lamas. */
+		else if (c == 10) { pointer_hide(); act = action(); if (m) { seen = m->packets; buttons = m->buttons; } if (m && m->ready) pointer_show(m->x, m->y); }
 		if (act == 1 || act == 2) { result = act - 1; break; }
 		if (c < 0) {
 			if (k->ticks() - last >= 1000) { last = k->ticks(); if (usb_scan) usb_scan(); }

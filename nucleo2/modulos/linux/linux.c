@@ -420,11 +420,11 @@ static const char *path(const char *p) {
 	}
 	o[n] = 0; return o;
 }
-static int find(const char *n) { for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && same(D->dir[i].name, n)) return (int)i; return -1; }
+static int find(const char *n) { return (int)D->buscar(n);   /* DISCO_NADA is -1 */ }
 /* A folder is any prefix "NAME/" of a file's name (the disk keeps names with their folders). */
 static int is_dir(const char *n) {
 	u64 k = len(n); if (!k) return 1;
-	for (u32 i = 0; i < MAX_FILES; i++) { if (!D->dir[i].used) continue; const char *s = D->dir[i].name; u64 j = 0; while (j < k && s[j] == n[j]) j++; if (j == k && s[k] == '/') return 1; }
+	for (u32 i = 0; i < D->total; i++) { if (!D->dir[i].used) continue; const char *s = D->dir[i].name; u64 j = 0; while (j < k && s[j] == n[j]) j++; if (j == k && s[k] == '/') return 1; }
 	return 0;
 }
 static int grow(struct F *f, u64 need) {
@@ -811,13 +811,13 @@ __attribute__((noinline, minsize)) static i64 sys_getdents(int i, u8 *b, u64 n) 
 		}
 		return (i64)out;
 	}
-	for (; f->dpos < MAX_FILES; f->dpos++) {
+	for (; f->dpos < D->total; f->dpos++) {
 		const struct Entry *e = &D->dir[f->dpos]; if (!e->used) continue;
 		const char *s = e->name; if (k) { u64 j = 0; while (j < k && s[j] == f->name[j]) j++; if (j < k || s[k] != '/') continue; s += k + 1; }
 		u64 m = 0; while (s[m] && s[m] != '/') m++;
 		int dir = s[m] == '/';
 		/* A folder only once: at its first file. */
-		if (dir) { int seen = 0; for (u32 q = 0; q < f->dpos && !seen; q++) { const struct Entry *o = &D->dir[q]; if (!o->used) continue; const char *t = o->name; if (k) { u64 j = 0; while (j < k && t[j] == f->name[j]) j++; if (j < k || t[k] != '/') continue; t += k + 1; } u64 r = 0; while (r < m && t[r] == s[r]) r++; if (r == m && t[m] == '/') seen = 1; } if (seen) continue; }
+		if (dir) { int seen = 0; for (u32 q = (u32)f->dpos; q-- > 0 && !seen;) { const struct Entry *o = &D->dir[q]; if (!o->used) continue; const char *t = o->name; if (k) { u64 j = 0; while (j < k && t[j] == f->name[j]) j++; if (j < k || t[k] != '/') continue; t += k + 1; } u64 r = 0; while (r < m && t[r] == s[r]) r++; if (r == m && t[m] == '/') seen = 1; } if (seen) continue; }
 		u64 rl = (19 + m + 1 + 7) & ~7ull; if (out + rl > n) break;
 		u8 *d = b + out; zero(d, rl); *(u64 *)d = f->dpos + 2; *(i64 *)(d + 8) = (i64)(f->dpos + 1); *(u16 *)(d + 16) = (u16)rl; d[18] = dir ? 4 : 8; move(d + 19, s, m);
 		out += rl;
@@ -1819,9 +1819,9 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	case 137: case 138: { /* statfs, fstatfs (2026-12-12): the data partition, its size and what its files take */
 		if (nr == 138 && (a1 < 0 || a1 >= MAX_FD || !FD(a1).kind)) return E(EBADF);
 		if (nr == 137 && stat_path((const char *)a1, (u8 [144]){0})) return E(ENOENT);
-		u64 *o = (u64 *)a2, tot = D->sectors > DATA_LBA ? (D->sectors - DATA_LBA) / 8 : 0, used = 0, nf = 0;
-		for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used) { used += (D->dir[i].bytes + 4095) / 4096; nf++; }
-		zero(o, 120); o[0] = 0xEF53; o[1] = 4096; o[2] = tot; o[3] = o[4] = tot > used ? tot - used : 0; o[5] = MAX_FILES; o[6] = MAX_FILES - nf; o[8] = 95; o[9] = 4096;
+		u64 *o = (u64 *)a2, tot = D->sectors > DATA_LBA ? (D->sectors - DATA_LBA) / 8 : 0, left = D->libre() / 8, nf = 0;
+		for (u32 i = 0; i < D->total; i++) if (D->dir[i].used) nf++;
+		zero(o, 120); o[0] = 0xEF53; o[1] = 4096; o[2] = tot; o[3] = o[4] = left; o[5] = nf + left; o[6] = left; o[8] = 95; o[9] = 4096;
 		return 0;
 	}
 	case 95: return 022;                                /* umask */

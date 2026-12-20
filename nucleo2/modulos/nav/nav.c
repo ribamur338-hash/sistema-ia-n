@@ -168,7 +168,7 @@ static struct Disco *n2_disco(void);
 static int barco_ready(void) {
 	if (barco_state) return barco_state == 1;
 	barco_state = 2; struct Disco *d = n2_disco(); if (!d || !d->abrir()) return 0;
-	for (u32 i = 0; i < MAX_FILES; i++) {
+	for (u32 i = 0; i < d->total; i++) {
 		const struct Entry *e = &d->dir[i]; u32 k = 0; if (!e->used) continue;
 		while (BARCO_FILE[k] && e->name[k] == BARCO_FILE[k]) k++;
 		if (BARCO_FILE[k] || e->name[k] || e->bytes != BARCO_BYTES) continue;
@@ -235,7 +235,7 @@ static void n2_present(const struct BrowserView *v) {
 		n2_fill(0, 0, w, 136, 0x071827); n2_fill(0, 135, w, 1, 0xc6a15c);
 		u32 tabw = (w - 200) / 4;
 		for (u32 i = 0; i < v->tabs && i < 4; i++) { n2_fill(20 + i * tabw, 0, tabw, 36, i == v->active ? 0x153850 : 0x0b2132); n2_text(28 + i * tabw, 10, v->title[i], 24, 0xe4cb91); }
-		n2_text(w - 90, 10, "-+ X", 4, 0xe8ca85);
+		n2_text(w - 114, 10, "+", 1, 0xe8ca85);
 		static const char ctl[4][2] = {"<", ">", "R", "X"};
 		for (u32 i = 0; i < 4; i++) n2_text(i * 56 + 22, 57, ctl[i], 1, 0xd6ba79);
 		n2_fill(232, 44, w - 240 - 232, 42, 0x0a2539); n2_fill(232, 44, w - 240 - 232, 1, 0xc6a15c); n2_fill(232, 85, w - 240 - 232, 1, 0xc6a15c);
@@ -243,6 +243,8 @@ static void n2_present(const struct BrowserView *v) {
 		n2_text(w - 220, 57, "* Favoritos", 11, 0xd6ba79); n2_text(w - 100, 57, "Voz", 3, 0x8094a7);
 		n2_text(24, 104, "Inicio | Guardar favorito | Editar acceso | Cookies: se guardan | F1: lamas", 90, 0xabbed0);
 	}
+	/* 2026-12-18 (user: "carecen del simbolito de minimizar y algunas la x"): "-" and X, always there. */
+	n2_fill(w - 88, 0, 44, 30, 0x23364a); n2_fill(w - 73, 14, 14, 2, 0xffffff); n2_fill(w - 44, 0, 44, 30, 0xc42b1c); n2_text(w - 26, 7, "X", 1, 0xffffff);
 	n2_fill(0, h - 30, w, 30, 0x06121d); n2_fill(0, h - 30, w, 1, 0x9d824f);
 	n2_text(18, h - 22, v->status, 128, 0xc0b08c);
 	if (n2_m && n2_m->ready) n2_pointer_show(n2_m->x, n2_m->y);
@@ -513,8 +515,9 @@ static void key(uint32_t k){struct Tab *t=&D->tab[D->active];if(k==0)return;if(D
   edit(0);key(k);}
 }
 static void mouse(const struct Message74 *m){uint32_t x=(uint32_t)m->x,y=(uint32_t)m->y;u32 was=D->bar;if(y<14)D->bar=1;else if(y>150&&!D->editing)D->bar=0;if(was!=D->bar)D->need_draw=1;if(m->phase!=DOWN74)return;
+ if(y<30&&x>=D->width-88){if(x>=D->width-44)tab_close();else minimize();return;}
  if(y>=D->height-PAGE_END&&y<D->height-30){tbar_click(x);return;}
- if(D->bar&&y<36){if(x>D->width-100){/* The kernel draws "-+ X" from w-90 (MONDAT.BIN rewrites its "+  X"): - at w-90, + at w-82, X at w-66. */if(x>=D->width-71)tab_close();else if(x>=D->width-86)tab_new();else minimize();return;}uint32_t width=(D->width-200)/4;if(x>=20)tab_switch((x-20)/width);return;}
+ if(D->bar&&y<36){if(x>=D->width-132){tab_new();return;}uint32_t width=(D->width-200)/4;if(x>=20)tab_switch((x-20)/width);return;}
  if(D->bar&&y>=44&&y<86){if(x<224){if(x<56)history(0);else if(x<112)history(1);else if(x<168){if(D->tab[D->active].url[0])navigate(D->tab[D->active].url,0);}else stop();}else if(x<D->width-240)edit(0);else if(x<D->width-100)favorites();else status("Voz: aun no conectada.");return;}
  if(D->bar&&y>=96&&y<130){if(x<90)home();else if(x<250)favorite_add();else if(x<400){D->mode=3;status("Editar acceso: pulsa 1, 2, 3, 4 o 5 y escribe la nueva direccion.");}else status("Cookies: se guardan en Navegador/cookies.bin al abrir el navegador.");return;}
  struct Tab *t=&D->tab[D->active];if(t->home&&D->mode!=1){uint32_t left=D->width*344/1000,top=D->height*310/1000;
@@ -618,7 +621,7 @@ static struct Disco *n2_disco(void) {
 static void n2_cookies_load(void) {
 	struct Disco *d = n2_disco(); volatile u32 *w = (volatile u32 *)N2_JAR;
 	if (!d || !d->abrir()) return;
-	for (u32 i = 0; i < MAX_FILES; i++) {
+	for (u32 i = 0; i < d->total; i++) {
 		const struct Entry *e = &d->dir[i]; u32 k = 0;
 		if (!e->used) continue;
 		while (N2_JAR_FILE[k] && e->name[k] == N2_JAR_FILE[k]) k++;

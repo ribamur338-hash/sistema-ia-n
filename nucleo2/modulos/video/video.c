@@ -66,7 +66,7 @@ static void play_task(void *arg) {
 	D = (struct Disco *)K->find("disco"); if (!D) { K->run("disco", ""); D = (struct Disco *)K->find("disco"); }
 	if (!D || D->magic != DISCO_MAGIC || !D->abrir()) { put_err("No se abre el disco de datos"); goto out; }
 	opened = 1;
-	int e = -1; for (u32 i = 0; i < MAX_FILES; i++) { if (!D->dir[i].used) continue; const char *a = D->dir[i].name, *b = want_name; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
+	int e = -1; for (u32 i = 0; i < D->total; i++) { if (!D->dir[i].used) continue; const char *a = D->dir[i].name, *b = want_name; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
 	if (e < 0) { put_err("No existe ese v\241deo"); goto out; }
 	src.lba = D->dir[e].lba; src.size = D->dir[e].bytes; src.pos = 0; src.cache_n = 0; src.cache_at = 0;
 	if (!src.cache) src.cache = av_malloc(CACHE);

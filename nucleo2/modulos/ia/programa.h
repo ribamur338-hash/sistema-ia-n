@@ -17,9 +17,10 @@
 #define PROG_LIST "IA/Programacion/ejercicios.txt"
 #define PROG_BYTES (8u << 20)
 #define PROG_NOTE 2400u
-#define PROG_LISTS "IA/Programacion/ejercicios" /* ejercicios.txt, then ejercicios2.txt ... ejercicios9.txt: each new
+#define PROG_LISTS "IA/Programacion/ejercicios" /* ejercicios.txt, then ejercicios2.txt ... ejercicios1000.txt: each new
                                                       level is a new number, so nothing on the HP is ever overwritten */
-#define PROG_LIST_BYTES 524288u   /* 2026-12-18: 256 KiB, levels 1-9 + C + QBasic no longer fitted */
+#define PROG_LAST_LIST 1000u     /* 2026-12-18 (user: "hazle que lea hasta mil"); were 9 */
+#define PROG_LIST_BYTES (4u << 20)   /* 2026-12-18: all the lists together, taken from the AI's memory (were 512 KiB) */
 #define PROG_OUT 8192u
 #define PROG_PER_SESSION 5u
 #define PROG_LOG "IA/Registro/practica.txt"
@@ -103,7 +104,7 @@ static int prog_load(void){
  if(S->prog_ok)return 1;if(!S->prog)S->prog=raw_alloc(PROG_BYTES);if(!S->prog)return 0;S->prog_len=0;
  struct Disk d;if(!disk_open(&d))return 0;int ok=0;
  if(super_ok(&d)&&dir_load(&d)){ok=1;
-  for(u32 k=0;k<MAX_FILES&&ok;k++){if(!DIR[k].used||!has_prefix(DIR[k].name,PROG_DIR)||has_prefix(DIR[k].name,PROG_LISTS))continue;u64 b=DIR[k].bytes;
+  for(u32 k=0;k<DS->total&&ok;k++){if(!DIR[k].used||!has_prefix(DIR[k].name,PROG_DIR)||has_prefix(DIR[k].name,PROG_LISTS))continue;u64 b=DIR[k].bytes;
    if(!b||S->prog_len+b+1>PROG_BYTES)continue;if(!file_get(&d,k,S->prog+S->prog_len,b)){ok=0;break;}
    if(S->prog[S->prog_len]!=1){prog_guide(DIR[k].name,(u32)b);continue;}
    S->prog_len+=(u32)b;if(S->prog[S->prog_len-1]!='\n')S->prog[S->prog_len++]='\n';}}
@@ -155,7 +156,7 @@ static int prog_self(const char *q){
  return words_in(q,w,sizeof(w)/sizeof(w[0]));
 }
 static u32 prog_self_note(char *o,u32 k){
- return fmt_s(o,k,"(Datos ciertos sobre ti: eres la IA de programacion de Sistema IA Ñ, un sistema operativo hecho desde cero por tu usuario, y funcionas en este ordenador con el modelo Qwen2.5-Coder. Escribes codigo en cualquier lenguaje comun (JavaScript, Python, C, C++, Java, C#, HTML, CSS, SQL y otros). El JavaScript que escribas en un bloque ```javascript se ejecuta aqui mismo y su resultado aparece debajo; practicas tambien modulos de Sistema IA Ñ en C, que se compilan y se prueban en una maquina virtual del ordenador Lenovo; Python no se puede ejecutar en Sistema IA Ñ. Contesta sobre ti con esto.)\n");
+ return fmt_s(o,k,"(Datos ciertos sobre ti: eres la IA de programacion de Sistema IA Ñ, un sistema operativo hecho desde cero por tu usuario, y funcionas en este ordenador con el modelo Qwen2.5-Coder. Escribes codigo en cualquier lenguaje comun (JavaScript, Python, C, C++, Java, C#, HTML, CSS, SQL y otros). El JavaScript que escribas en un bloque ```javascript se ejecuta aqui mismo y su resultado aparece debajo; practicas tambien modulos de Sistema IA Ñ en C, que se compilan y se prueban en una maquina virtual del ordenador Lenovo; practicas tambien Python, que se ejecuta aqui con Python 3.12 para Linux (en la consola: linux python/py ARCHIVO). Contesta sobre ti con esto.)\n");
 }
 /* The first ```javascript (or ```js) block of r: its start and end. */
 /* 2026-12-01 (Agenda: its first block was only the usage example, "Agenda is not defined"): the first block that
@@ -222,7 +223,7 @@ static void cmd_lab(const char *a){
 #define PROG_CP_LIST "IA/Programacion/programas_c.txt"
 #define TCC_SRC "IA/Lab/prog.c"
 #define TCC_OUT "IA/Lab/salida.txt"
-static int au_has(const char *name){struct Disk d;int k=0;if(!disk_open(&d))return 0;if(super_ok(&d)&&dir_load(&d))k=dir_find(name)!=MAX_FILES;disk_close(&d);return k;}
+static int au_has(const char *name){struct Disk d;int k=0;if(!disk_open(&d))return 0;if(super_ok(&d)&&dir_load(&d))k=dir_find(name)!=DISCO_NADA;disk_close(&d);return k;}
 /* 1 ran (res holds what came out, cut to cap), 0 no tcc on the disk or LINUX.MOD busy for a minute. */
 static int tcc_run(const char *code,u32 cn,char *res,u32 cap,u32 *rn){
  *rn=0;res[0]=0;if(!au_has("tcc/tcc"))return 0;
@@ -234,16 +235,18 @@ static int tcc_run(const char *code,u32 cn,char *res,u32 cap,u32 *rn){
  if(n>cap-1)n=cap-1;memcpy(res,all,n);res[n]=0;*rn=n;return 1;
 }
 /* "ia tcc": a fixed program through tcc in a task of its own (as the practice runs it), to see the link work. */
-static volatile u32 tcc_test_done;static char tcc_test_res[1300];
+static volatile u32 tcc_test_done;static char tcc_test_res[2600];
 static int modlab_run(const char *code,u32 cn,char *res,u32 cap,u32 *rn);
 static u32 tcc_test_mod;   /* "ia tcc modulo": a fixed module through the module lab (2026-12-14) */
+static int py_test(char *res,u32 cap);
 static void tcc_test_task(void *arg){(void)arg;
+ if(tcc_test_mod==2){if(!py_test(tcc_test_res,sizeof(tcc_test_res)))fmt_s(tcc_test_res,0,"IA: no hay Python en el disco de datos (python/py), o LINUX.MOD esta ocupado\n");tcc_test_done=1;return;}
  static const char code[]="#include <stdio.h>\nint main(void){int s=0;for(int i=1;i<=100;i++)s+=i;printf(\"tcc en el HP: suma de 1 a 100 = %d\\n\",s);return 0;}\n";
  static const char mod[]="u64 mod_main(const struct Kapi *k, const char *args) {\n (void)args; u64 s = 0;\n for (u64 i = 1; i <= 100; i++) s += i;\n k->print(\"Laboratorio de modulos del HP: suma de 1 a 100 = \"); k->print_dec(s); k->print(\"\\n\");\n return 0;\n}\n";
  u32 rn=0;if(!(tcc_test_mod?modlab_run(mod,sizeof(mod)-1,tcc_test_res,sizeof(tcc_test_res),&rn):tcc_run(code,sizeof(code)-1,tcc_test_res,sizeof(tcc_test_res),&rn)))fmt_s(tcc_test_res,0,"IA: no hay tcc en el disco de datos (tcc/tcc), o LINUX.MOD esta ocupado\n");
  tcc_test_done=1;}
 static void cmd_tcc(const char *a){
- tcc_test_mod=a&&a[0]=='m';tcc_test_done=0;tcc_test_res[0]=0;text("IA: probando tcc en una tarea aparte...\n");
+ tcc_test_mod=a&&a[0]=='m'?1:a&&a[0]=='p'?2:0;tcc_test_done=0;tcc_test_res[0]=0;text("IA: probando tcc en una tarea aparte...\n");
  if(K->tarea(tcc_test_task,0,16)<0){text("IA: no hay tareas libres\n");return;}
  u64 t=CLOCK;while(!tcc_test_done&&CLOCK-t<3000)LET_IN(K->dormir(50));
  text(tcc_test_done?tcc_test_res:"IA: tcc no ha terminado en 30 s\n");text("\n");
@@ -264,6 +267,7 @@ static int qb_mode;  /* ... or a QBASIC program, run with QBASIC.MOD (2026-12-13
 /* 2026-12-02: always the likeliest word gave the same answer to the same question, so trying a failed exercise again
  * changed nothing. From the fresh start on, and from the second round of the list, one of the 8 likeliest, each with
  * about exp(-2 x its distance to the best). */
+static int py_mode;  /* ... or a Python program, run with Python for Linux (2026-12-19, python.h) */
 static u32 prog_vary,prog_round;
 static u32 prog_pick(const struct Model *m){
  if(!prog_vary)return pick_greedy(m);
@@ -292,7 +296,8 @@ static int prog_gen(const char *prompt,char *out,u32 cap,u32 *on){
   * (from IA/Cache) the next time the programmer answers a question. */
  S->cur=&S->mc;S->cursys=&S->code_sys;calibrate();
  S->cur->pos=0;S->code_sys=0;*on=0;S->prog_cut=0;
- static char p[PROG_OUT+PROG_NOTE+2048];u32 k=fmt_s(p,0,qb_mode?
+ static char p[PROG_OUT+PROG_NOTE+2048];u32 k=fmt_s(p,0,py_mode?
+  "<|im_start|>system\nEres un programador experto en Python 3.12. Escribes funciones y clases completas y sencillas, solo con la biblioteca estandar, compruebas los casos limite (listas vacias, ceros, textos vacios) y cuidas el sangrado con 4 espacios. Escribes codigo correcto y completo.<|im_end|>\n<|im_start|>user\n":qb_mode?
   "<|im_start|>system\nEres un programador experto en QBasic (el QBASIC de Sistema IA Ñ, igual que QBasic 1.1 de MS-DOS). Escribes programas completos: variables con sufijo de tipo (% entero, & largo, ! sencillo, # doble, $ cadena) o DIM AS, SUB y FUNCTION declaradas con DECLARE, PRINT con ; y , como en QBasic (los numeros positivos llevan un espacio delante y otro detras). No usas INPUT ni INKEY$: los datos van en el propio programa (variables o DATA). Escribes codigo correcto y completo.<|im_end|>\n<|im_start|>user\n":cp_mode?
   "<|im_start|>system\nEres un programador experto en C estandar (C99). Escribes programas completos con main, usando la biblioteca estandar "
   "(stdio.h, stdlib.h, string.h, math.h, ctype.h...). Compruebas los casos limite, liberas la memoria que pides y no lees de la entrada: los datos van en el propio programa. "
@@ -502,6 +507,7 @@ static int prog_one_qb(const char *title,u32 tn,const char *task,u32 sn,const ch
  prog_log(title,tn,last_code,last_cn,res,last_rn);
  return 2;
 }
+#include "python.h"
 static int prog_one(const char *title,u32 tn,const char *task,u32 sn,const char *test,u32 xn){
  prog_seen=0;static char prompt[PROG_OUT+PROG_NOTE+800],out[PROG_OUT],res[1200],run[PROG_OUT+1200],diag[500];
  char q[300];u32 qn=sn<299?sn:299;memcpy(q,task,qn);q[qn]=0;
@@ -509,6 +515,8 @@ static int prog_one(const char *title,u32 tn,const char *task,u32 sn,const char 
  c_mode=tn>3&&title[0]=='C'&&title[1]==':'&&title[2]==' ';
  cp_mode=tn>12&&same_n(title,"Programa C: ",12);
  qb_mode=tn>17&&same_n(title,"Programa QBASIC: ",17);
+ py_mode=tn>17&&same_n(title,"Programa Python: ",17);
+ if(py_mode)return prog_one_py(title,tn,task,sn,test,xn,notes,nn,prompt,out,res);
  if(qb_mode)return prog_one_qb(title,tn,task,sn,test,xn,notes,nn,prompt,out,res);
  if(cp_mode)return prog_one_cp(title,tn,task,sn,test,xn,notes,nn,prompt,out,res);
  if(c_mode)return prog_one_c(title,tn,task,sn,test,xn,notes,nn,prompt,out,res,run);
@@ -558,9 +566,13 @@ static int prog_one(const char *title,u32 tn,const char *task,u32 sn,const char 
  * more a function key), or 0 when it finished its turn. */
 /* All the exercise lists, one after another, in number order. */
 static u32 prog_lists(char *list,u32 cap){
- u32 ln=au_read(PROG_LIST,list,cap);
- for(u32 n=2;n<=9;n++){char nm[48];u32 q=fmt_s(nm,0,PROG_LISTS);nm[q++]=(char)('0'+n);q=fmt_s(nm,q,".txt");nm[q]=0;
-  if(ln&&list[ln-1]!='\n'&&ln<cap)list[ln++]='\n';if(ln<cap)ln+=au_read(nm,list+ln,cap-ln);}
+ /* Python first (2026-12-19): "Programa Python: ". */
+ u32 ln=au_read(PROG_PY_LIST,list,cap);if(ln&&list[ln-1]!='\n'&&ln<cap)list[ln++]='\n';
+ if(ln<cap)ln+=au_read(PROG_LIST,list+ln,cap-ln);struct Disk d;
+ if(disk_open(&d)){if(super_ok(&d)&&dir_load(&d))for(u32 n=2;n<=PROG_LAST_LIST;n++){   /* one look at the directory for them all */
+  char nm[48];u32 q=fmt_s(nm,0,PROG_LISTS);q=fmt(nm,q,n);q=fmt_s(nm,q,".txt");nm[q]=0;u32 k=dir_find(nm);if(k==DISCO_NADA)continue;
+  if(ln&&list[ln-1]!='\n'&&ln<cap)list[ln++]='\n';if(DIR[k].bytes<=cap-ln&&file_get(&d,k,(u8 *)list+ln,DIR[k].bytes))ln+=(u32)DIR[k].bytes;}
+  disk_close(&d);}
  /* The C modules, tried in the lab on the Lenovo (their titles start "C: "). */
  if(ln&&list[ln-1]!='\n'&&ln<cap)list[ln++]='\n';if(ln<cap)ln+=au_read(PROG_C_LIST,list+ln,cap-ln);
  /* C programs, with tcc on the HP (2026-12-13; their titles start "Programa C: "). */
@@ -569,13 +581,15 @@ static u32 prog_lists(char *list,u32 cap){
  if(ln&&list[ln-1]!='\n'&&ln<cap)list[ln++]='\n';if(ln<cap)ln+=au_read(PROG_QB_LIST,list+ln,cap-ln);
  return ln;
 }
-static u8 prog_failed[1024];   /* 2026-12-18: were 512, with level 9 there are ~600 exercises */
+static u8 prog_failed[8192];   /* 2026-12-18: were 1024; the data disk holds 4096 files, one for each solved exercise */
+static u64 py_down;    /* when there was no Python, or LINUX.MOD was busy (CLOCK), 0 never: its exercises wait 30 min */
 static u64 lab_down;   /* when the Lenovo's lab last did not answer (CLOCK), 0 never */
 static u32 cmd_practica(u32 most){
  if(!code_ready()){prog_why();if(S->sink==TO_CONSOLE)text("IA: Coder esta apagado (boton de Inicio, o: ia encender coder)\n");return 0;}
  if(!w_memory())return 0;calibrate();struct AuState *a=au();
  if(!a||!prog_load()||!web_engine()){if(S->sink==TO_CONSOLE)text("IA: no puedo abrir la biblioteca de programacion\n");return 0;}
- static char list[PROG_LIST_BYTES];u32 ln=prog_lists(list,sizeof(list)-1);list[ln]=0;
+ static char *list;if(!list)list=raw_alloc(PROG_LIST_BYTES);if(!list){if(S->sink==TO_CONSOLE)text("IA: sin memoria para las listas de ejercicios\n");return 0;}
+ u32 ln=prog_lists(list,PROG_LIST_BYTES-1);list[ln]=0;
  u32 pending=0,idx=0;
  for(u32 i=0;i<ln;){u32 e=i;while(e<ln&&list[e]!='\n')e++;u32 t1=i;while(t1<e&&list[t1]!='\t')t1++;
   if(t1<e&&idx<sizeof(prog_failed)&&!prog_failed[idx]&&!prog_solved(list+i,t1-i))pending++;idx++;i=e+1;}
@@ -590,15 +604,17 @@ static u32 cmd_practica(u32 most){
  u32 stop=0,done=0,good=0;idx=0;
  for(u32 i=0;i<ln&&done<most&&!stop;){u32 e=i;while(e<ln&&list[e]!='\n')e++;u32 t1=i;while(t1<e&&list[t1]!='\t')t1++;u32 t2=t1+1;while(t2<e&&list[t2]!='\t')t2++;
   u32 my=idx++;const char *ti=list+i;u32 tn=t1-i;
-  int lab_off=lab_down&&CLOCK-lab_down<180000&&tn>3&&ti[0]=='C'&&ti[1]==':'&&ti[2]==' ';   /* no tcc for the module lab: its modules wait 30 min */
+  int lab_off=lab_down&&CLOCK-lab_down<180000&&tn>3&&ti[0]=='C'&&ti[1]==':'&&ti[2]==' ';
+  if(py_down&&CLOCK-py_down<180000&&tn>17&&same_n(ti,"Programa Python: ",17))lab_off=1;   /* no tcc for the module lab: its modules wait 30 min */
   if(!lab_off&&t2<e&&my<sizeof(prog_failed)&&!prog_failed[my]&&!prog_solved(ti,tn)){
    char now[140];u32 k=fmt_s(now,0,"Practicando: ");memcpy(now+k,ti,tn<100?tn:100);k+=tn<100?tn:100;now[k]=0;if(!bg_mode)au_paint(now);
    int r=prog_one(ti,tn,list+t1+1,t2-t1-1,list+t2+1,e-t2-1);done++;
    char row[160];u32 m;
    if(r<0){stop=a->stopk?a->stopk:1;break;}
-   if(r==3){static u32 said;if(!said++){if(qb_mode)prog_log(ti,tn,"(qbasic)",8,"No hay QBASIC.MOD",17);else if(cp_mode||c_mode)prog_log(ti,tn,"(tcc)",5,"No hay tcc en el disco de datos (tcc/tcc) o LINUX.MOD esta ocupado",65);else prog_log(ti,tn,"(laboratorio)",13,"El laboratorio del Lenovo no contesta (laboratorio.py, puerto 8770)",67);}
+   if(r==3){static u32 said;if(!said++){if(py_mode)prog_log(ti,tn,"(python)",8,"No hay Python en el disco de datos (python/py) o LINUX.MOD esta ocupado",71);else if(qb_mode)prog_log(ti,tn,"(qbasic)",8,"No hay QBASIC.MOD",17);else if(cp_mode||c_mode)prog_log(ti,tn,"(tcc)",5,"No hay tcc en el disco de datos (tcc/tcc) o LINUX.MOD esta ocupado",65);else prog_log(ti,tn,"(laboratorio)",13,"El laboratorio del Lenovo no contesta (laboratorio.py, puerto 8770)",67);}
     /* 2026-12-13: a C module with the Lenovo's lab shut no longer stops the C programs after it: skip it this time. */
     if(c_mode){lab_down=CLOCK|1;i=e+1;continue;}
+    if(py_mode){py_down=CLOCK|1;i=e+1;continue;}
     break;}   /* tried again next time */
    if(r==1){good++;m=fmt_s(row,0,"Resuelto y guardado: ");}else{prog_failed[my]=1;m=fmt_s(row,0,r==2?"Todav\xc3\xad" "a no me sale: ":"No he podido probarlo: ");}
    memcpy(row+m,ti,tn<100?tn:100);m+=tn<100?tn:100;if(!bg_mode){au_row(row,m);au_paint(0);}

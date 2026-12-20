@@ -32,7 +32,7 @@ def slotted(entries, slot=65536, room=0):
         blob += data + bytes((len(data) + max(room, min(len(data) // 4, 0x40000)) + slot - 1) // slot * slot - len(data))
     body = table + bytes(at - 64 - len(table)) + blob
     return struct.pack('<QIII', parche.PACK_MAGIC, 64 + len(body), parche.fnv(body), len(entries)).ljust(64, b'\0') + body
-pack = slotted(entries)
+pack = parche.build(entries)   # 2026-12-19: with slots the pack no longer fits ("Paquete: 0 modulos")
 img[PACK:PACK + len(pack)] = pack
 (W / 'sistema.img').write_bytes(img)
 subprocess.run([sys.executable, str(H.parent / 'web5/scripts/disco_datos.py'), str(W / 'sistema.img'), str(W / 'disco.raw'), '2', *files], check=True, capture_output=True)

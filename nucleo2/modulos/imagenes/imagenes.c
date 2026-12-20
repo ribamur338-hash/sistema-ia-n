@@ -32,8 +32,9 @@ static void str(u32 x, u32 y, const char *t, u32 fg, u32 bg, u32 max) {
 	t = idioma_tr(K, t);
 	for (u32 i = 0; i < max && *t; ) { u16 rows[16]; u32 w = idioma_letra16(K, &t, rows), n = w / 8; if (i + n > max) break; glyph_rows(x + i * CW, y, rows, w, fg, bg); i += n; }
 }
-static void bar_top(const char *t) { fill(0, 0, P.width, TH, C_BAR); fill(0, TH - S1, P.width, S1, C_LINE); str(14 * S1, (TH - 16 * S1) / 2, t, C_LINE, C_BAR, (P.width - 80 * S1) / CW);
-	fill(P.width - 44 * S1, 0, 44 * S1, TH - S1, C_CLOSE); glyph(P.width - 26 * S1, (TH - 16 * S1) / 2, 'X', 0xffffff, C_CLOSE); }
+static void bar_top(const char *t) { fill(0, 0, P.width, TH, C_BAR); fill(0, TH - S1, P.width, S1, C_LINE); str(14 * S1, (TH - 16 * S1) / 2, t, C_LINE, C_BAR, (P.width - 120 * S1) / CW);
+	fill(P.width - 44 * S1, 0, 44 * S1, TH - S1, C_CLOSE); glyph(P.width - 26 * S1, (TH - 16 * S1) / 2, 'X', 0xffffff, C_CLOSE);
+	if (ventana_puede()) fill(P.width - 72 * S1, TH / 2, 12 * S1, 2 * S1, 0xffffff);   /* "-", to minimise (include/minimo.h) */ }
 static void bar_foot(const char *t) { fill(0, P.height - FH, P.width, FH, C_BAR); str(14 * S1, P.height - FH + (FH - 16 * S1) / 2, t, C_SOFT, C_BAR, (P.width - 28 * S1) / CW); }
 static const char ARROW[19][13] = {
 	"X............", "XX...........", "XWX..........", "XWWX.........", "XWWWX........", "XWWWWX.......", "XWWWWWX......",
@@ -44,13 +45,22 @@ static void ptr_hide(void) { if (px < 0) return; for (u32 j = 0; j < 19; j++) fo
 static void ptr_show(int x, int y) { for (u32 j = 0; j < 19; j++) for (u32 i = 0; i < 13; i++) { char c = ARROW[j][i]; if (c == '.' || (u32)x + i >= P.width || (u32)y + j >= P.height) continue; volatile u32 *p = P.fb + (u64)(y + j) * P.stride + x + i; under[j][i] = *p; *p = c == 'X' ? 0 : 0xffffff; } px = x; py = y; }
 
 /* ---- The pictures of the disk ---- */
-#define MAXF 512u
-static char NAME[MAXF][96]; static u64 LBA[MAXF], BYTES[MAXF]; static u32 nf, sel, top;
+/* As many rows as files the disk has (2026-12-20: they were 512 at most). */
+static char (*NAME)[96]; static u64 *LBA, *BYTES, list_pages; static u32 list_cap;
+static int list_room(u32 n) {
+	if (n <= list_cap) return 1;
+	if (NAME) K->free(NAME, list_pages);
+	list_pages = ((u64)n * 112 + 4095) / 4096; NAME = K->alloc(list_pages); list_cap = NAME ? n : 0;
+	BYTES = (u64 *)(NAME + list_cap); LBA = BYTES + list_cap; return NAME != 0;
+}
+static void list_free(void) { if (NAME) K->free(NAME, list_pages); NAME = 0; list_cap = 0; }
+ static u32 nf, sel, top;
 static int ext_is(const char *n, u32 len, const char *e) { u32 k = 0; while (e[k]) k++; if (len <= k) return 0; for (u32 i = 0; i < k; i++) { char c = n[len - k + i]; if (c >= 'A' && c <= 'Z') c += 32; if (c != e[i]) return 0; } return 1; }
 static struct Disco *disco(void) { struct Disco *d = (struct Disco *)K->find("disco"); if (!d) { K->run("disco", ""); d = (struct Disco *)K->find("disco"); } return d && d->magic == DISCO_MAGIC ? d : 0; }
 static int scan(void) {
 	struct Disco *d = disco(); nf = 0; if (!d || !d->abrir()) return 0;
-	for (u32 i = 0; i < MAX_FILES && nf < MAXF; i++) { const struct Entry *e = &d->dir[i]; if (!e->used || !e->bytes) continue; u32 n = 0; while (n < 95 && e->name[n]) n++;
+	u32 total = d->total; if (!list_room(total)) { d->cerrar(); return 0; }
+	for (u32 i = 0; i < total; i++) { const struct Entry *e = &d->dir[i]; if (!e->used || !e->bytes) continue; u32 n = 0; while (n < 95 && e->name[n]) n++;
 		/* The backgrounds (.bin files in Fondos, user 2026-11-24: "un fondo es una imagen") are pictures too. */
 		int fondo = n > 7 && e->name[0] == 'F' && e->name[1] == 'o' && e->name[2] == 'n' && e->name[3] == 'd' && e->name[4] == 'o' && e->name[5] == 's' && e->name[6] == '/' && ext_is(e->name, n, ".bin");
 		if (!fondo && !ext_is(e->name, n, ".jpg") && !ext_is(e->name, n, ".jpeg") && !ext_is(e->name, n, ".png") && !ext_is(e->name, n, ".gif") && !ext_is(e->name, n, ".bmp")) continue;
@@ -191,6 +201,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			if (x != px || y != py) { ptr_hide(); ptr_show(x, y); }
 			if (down) {
 				if ((u32)y < TH && (u32)x >= P.width - 44 * S1) { if (viewing && !direct) { viewing = 0; list(); continue; } break; }
+				if ((u32)y < TH && (u32)x >= P.width - 88 * S1 && ventana_puede()) { ptr_hide(); ventana_minimizar(); ptr_show(raton->x, raton->y); seen = raton->packets; buttons = raton->buttons; continue; }
 				if (!viewing && (u32)y >= TH + 4 * S1) { u32 i = top + ((u32)y - TH - 4 * S1) / RH; if (i < nf) { if (i == sel) { viewing = 1; show(sel); } else { sel = i; list(); } } }
 			}
 		}
@@ -214,5 +225,6 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (area) { k->free(area, AREA_PAGES); area = 0; }
 	if (R) { k->free(R, WR_BYTES / 4096); R = 0; }
 	teclas_vaciar(); while (k->trykey() >= 0) {}
+	list_free();
 	return 0;
 }

@@ -29,7 +29,7 @@ static int disk_open(struct Disk *d){(void)d;disco=(struct Disco *)K->find("disc
 static int super_ok(struct Disk *d){(void)d;return 1;}
 static int dir_load(struct Disk *d){(void)d;return 1;}
 static void disk_close(struct Disk *d){(void)d;disco->cerrar();}
-static u32 dir_find(const char *n){for(u32 i=0;i<MAX_FILES;i++)if(DIR[i].used&&same(DIR[i].name,n))return i;return MAX_FILES;}
+static u32 dir_find(const char *n){return disco->buscar(n);}
 static int blk(struct Disk *d,void *data,u64 lba,u32 count,u32 write){(void)d;if(write)return 0;return disco->leer(lba,data,count);}
 static int fs_write(struct Disk *d,const char *name,const u8 *data,u64 bytes){(void)d;int ok=disco->escribir(name,data,bytes);if(!ok){text(disco->error);text("\n");}return ok;}
 typedef int32_t s32;typedef int64_t s64;typedef int16_t s16;
@@ -69,22 +69,21 @@ _Static_assert(0x1054000ull+256*256*2<=0x1080000ull,"the editor's block");
 #define LINES_CAP 0x80000u
 #define ROWBUF ((u32 *)(EB+0x600000ull))
 #define ROWBUF_PX 0x80000u
-#define LIST ((u16 *)(EB+0x800000ull))
+/* The rows of the Open dialog and its folders: taken for as many files as the disk has (2026-12-20). */
+static u32 *LIST,list_cap;static u64 list_pages;
 #define OPS ((struct Op *)(EB+0x810000ull))
 #define OPS_CAP 8192u
 _Static_assert(0x4000000ull+0x810000ull+OPS_CAP*16<0x7800000ull,"below the AI's picture");
 /* The folders seen inside the folder the Open dialog shows (the disk keeps "A/B/name" names). */
-#define FNAMES ((char (*)[64])(EB+0x840000ull))
-#define FNAMES_CAP 512u
-_Static_assert(0x4000000ull+0x840000ull+FNAMES_CAP*64<0x7800000ull,"below the AI's picture");
+static char (*FNAMES)[96];
 #define LIST_VIS 14u
-#define UP_ROW 0xffffu
-#define FOLDER_ROW 0x8000u
+#define UP_ROW 0xffffffffu
+#define FOLDER_ROW 0x80000000u
 #define FOLDER "Documentos/"
 enum {M_EDIT,M_OPEN,M_SAVEAS,M_ASK,M_OVERWRITE};
 enum {A_NONE,A_NEW,A_OPEN,A_QUIT};
 #define NBUTTONS 8u
-enum {H_NONE=1000,H_CLOSE,H_NEW,H_OPEN,H_SAVE,H_SAVEAS,H_UNDO,H_CUT,H_COPY,H_PASTE,
+enum {H_MIN=999,H_NONE=1000,H_CLOSE,H_NEW,H_OPEN,H_SAVE,H_SAVEAS,H_UNDO,H_CUT,H_COPY,H_PASTE,
  H_FONT,H_SIZE,H_SMALLER,H_BIGGER,H_BOLD,H_ITAL,H_UNDER,H_COLOR};
 #define NFBUTTONS 8u
 /* The menu of the right button: what the buttons and the keys do. */
@@ -206,7 +205,7 @@ static int disk_open(struct Disk *d);static void disk_close(struct Disk *d);
 static void fonts_scan(void){
  struct Disk d;nfam=1;zero(&FAMS[0],sizeof(FAMS[0]));scat(FAMS[0].name,0,"Sistema");def_fam=0;
  if(!GARENA||!disk_open(&d))return;
- for(u32 i=0;i<MAX_FILES;i++){
+ for(u32 i=0;i<disco->total;i++){
   if(!DIR[i].used)continue;const char *n=DIR[i].name;
   if(!(n[0]=='F'&&n[1]=='u'&&n[2]=='e'&&n[3]=='n'&&n[4]=='t'&&n[5]=='e'&&n[6]=='s'&&n[7]=='/'))continue;
   if(!ends_with(n,".ttf")&&!ends_with(n,".otf"))continue;
@@ -493,11 +492,13 @@ static void paint_bar(void){
   fb_text(bx+8*k,y+(h-16*k)/2,t,0xe2e8f0u,k);bx+=w+6*k;}
  /* The title only where it fits, between the buttons and the close box. */
  char t[120],m[120];to850(m,x->name[0]?x->name:"Sin t\xedtulo",120);u32 n=scat(t,0,"Editor de texto - ");scat(t,n,m);
- u32 room=x->W-bh>bx+24*k?x->W-bh-bx-24*k:0;const char *show=tcl(t)*8*k<=room?t:tcl(m)*8*k<=room?m:0;
+ u32 room=x->W-2*bh>bx+24*k?x->W-2*bh-bx-24*k:0;const char *show=tcl(t)*8*k<=room?t:tcl(m)*8*k<=room?m:0;
  if(show){u32 tw=tcl(show)*8*k,tx=x->W/2>tw/2?x->W/2-tw/2:0;if(tx<bx+16*k)tx=bx+16*k;fb_text(tx,(bh-16*k)/2,show,0xf8fafcu,k);}
- u32 cx=x->W-bh;rect(cx,0,bh,bh-k,x->hover==H_CLOSE?0xdc2626u:C_BAR);
- u32 c=x->hover==H_CLOSE?0xffffffu:0xcbd5e1u,m0=bh/3,m1=bh-bh/3;
+ u32 cx=x->W-bh;rect(cx,0,bh,bh-k,x->hover==H_CLOSE?0xdc2626u:0xc42b1cu);
+ u32 c=0xffffffu,m0=bh/3,m1=bh-bh/3;
  for(u32 i=m0;i<m1;i++)for(u32 t2=0;t2<2*k;t2++){u32 o=cx+i+t2;spx(o,i,pack_rgb(c));spx(cx+bh-1-i-t2,i,pack_rgb(c));}
+ /* 2026-12-18: "-", to minimise (include/minimo.h). */
+ if(ventana_puede()){cx-=bh;rect(cx,0,bh,bh-k,x->hover==H_MIN?0x475569u:C_BAR);rect(cx+bh/3,bh/2-k,bh-2*(bh/3),2*k,0xffffffu);}
  pointer_show();off_end(off);
 }
 /* ---- The format bar: font, size, smaller, bigger, bold, italic, underline, colour ---- */
@@ -657,7 +658,7 @@ static void paint_dialog(void){
    /* A folder is a yellow tab; a file a white sheet; ".." goes up. */
    if(e==UP_ROW||(e&FOLDER_ROW)){rect(bx+12*k,yy+3*k,6*k,2*k,0xdba32au);rect(bx+12*k,yy+4*k,14*k,10*k,0xf6c445u);}
    else{rect(bx+14*k,yy+1*k,10*k,14*k,0x64748bu);rect(bx+15*k,yy+2*k,8*k,12*k,0xffffffu);}
-   u32 n;if(e==UP_ROW)n=scat(t,0,".. (subir una carpeta)");else if(e&FOLDER_ROW){to850(m,FNAMES[e&~FOLDER_ROW],64);n=scat(t,0,m);n=scat(t,n,"/");}
+   u32 n;if(e==UP_ROW)n=scat(t,0,".. (subir una carpeta)");else if(e&FOLDER_ROW){to850(m,FNAMES[e&~FOLDER_ROW],96);n=scat(t,0,m);n=scat(t,n,"/");}
    else{to850(m,DIR[e].name+slen(x->dir),90);n=scat(t,0,m);}
    if(n>chars){t[chars]=0;if(chars>2){t[chars-1]='.';t[chars-2]='.';}}
    fb_text(bx+32*k,yy,t,C_INK,k);
@@ -746,7 +747,7 @@ static int doc_load(const char *name){
  struct Ctx *x=CTX;struct Disk d;x->msg[0]=0;
  if(!disk_open(&d))return -1;
  if(!super_ok(&d)||!dir_load(&d)){disk_close(&d);scat(x->msg,0,"Disco de datos sin formato");return -1;}
- u32 i=dir_find(name);if(i==MAX_FILES){disk_close(&d);scat(x->msg,0,"No existe ese documento");return 0;}
+ u32 i=dir_find(name);if(i==DISCO_NADA){disk_close(&d);scat(x->msg,0,"No existe ese documento");return 0;}
  u64 bytes=DIR[i].bytes;
  /* A model, a module or a picture is not text: its first 32 KB are looked at, and a zero byte means it is
   * not. Such a file is shown in hexadecimal (user, 2026-11-24: "el editor ha de tener capacidad de leer bin y
@@ -905,34 +906,41 @@ static int doc_save2(const char *name0,int force){
 /* Every file of the folder x->dir of the data disk, and its folders: ".." first, then the folders,
  * then the files, each by name. */
 static char lowc(char c){return c>='A'&&c<='Z'?(char)(c+32):c;}
-static const char *row_text(u16 e){return e&FOLDER_ROW?FNAMES[e&~FOLDER_ROW]:DIR[e].name+slen(CTX->dir);}
-static int row_before(u16 a,u16 b){
+static const char *row_text(u32 e){return e&FOLDER_ROW?FNAMES[e&~FOLDER_ROW]:DIR[e].name+slen(CTX->dir);}
+static int row_before(u32 a,u32 b){
  if(a==UP_ROW||b==UP_ROW)return a==UP_ROW&&b!=UP_ROW;
  if((a^b)&FOLDER_ROW)return (a&FOLDER_ROW)!=0;
  const char *p=row_text(a),*q=row_text(b);for(;;p++,q++){char c=lowc(*p),e=lowc(*q);if(c!=e)return (u8)c<(u8)e;if(!c)return 0;}
 }
 static void list_docs(void){
  struct Ctx *x=CTX;struct Disk d;x->lcount=0;x->lsel=0;x->ltop=0;x->nfold=0;x->lclick_row=~0u;
+ if(!disk_open(&d)){if(x->dir[0]&&LIST)LIST[x->lcount++]=UP_ROW;return;}
+ u32 total=disco->total;
+ if(total+1>list_cap){
+  if(LIST)K->free(LIST,list_pages);
+  list_pages=((u64)(total+1)*100+4095)/4096;LIST=K->alloc(list_pages);list_cap=LIST?total+1:0;FNAMES=(char (*)[96])(LIST+list_cap);
+  if(!LIST){disk_close(&d);scat(x->msg,0,"Sin memoria para la lista de archivos");return;}
+ }
  if(x->dir[0])LIST[x->lcount++]=UP_ROW;
- if(!disk_open(&d))return;
  u32 dl=slen(x->dir);
- if(super_ok(&d)&&dir_load(&d))for(u32 i=0;i<MAX_FILES;i++){
+ if(super_ok(&d)&&dir_load(&d))for(u32 i=0;i<total;i++){
   if(!DIR[i].used)continue;const char *n=DIR[i].name;u32 j=0;while(j<dl&&n[j]==x->dir[j])j++;if(j<dl)continue;
   const char *r=n+dl;u32 s=0;while(r[s]&&r[s]!='/')s++;
-  if(!r[s]){LIST[x->lcount++]=(u16)i;continue;}
+  if(!r[s]){LIST[x->lcount++]=i;continue;}
   /* One row per folder, however many files it holds. */
   u32 f=0;for(;f<x->nfold;f++){u32 c=0;while(c<s&&FNAMES[f][c]==r[c])c++;if(c==s&&!FNAMES[f][s])break;}
-  if(f==x->nfold&&f<FNAMES_CAP&&s<63){for(u32 c=0;c<s;c++)FNAMES[f][c]=r[c];FNAMES[f][s]=0;x->nfold++;LIST[x->lcount++]=(u16)(FOLDER_ROW|f);}
+  if(f==x->nfold&&s<95){for(u32 c=0;c<s;c++)FNAMES[f][c]=r[c];FNAMES[f][s]=0;x->nfold++;LIST[x->lcount++]=FOLDER_ROW|f;}
  }
  disk_close(&d);
- for(u32 i=1;i<x->lcount;i++){u16 v=LIST[i];u32 j=i;while(j&&row_before(v,LIST[j-1])){LIST[j]=LIST[j-1];j--;}LIST[j]=v;}
+ u32 gap=1;while(gap<x->lcount/3)gap=gap*3+1;
+ for(;gap;gap/=3)for(u32 i=gap;i<x->lcount;i++){u32 v=LIST[i],j=i;while(j>=gap&&row_before(v,LIST[j-gap])){LIST[j]=LIST[j-gap];j-=gap;}LIST[j]=v;}
 }
 static void open_select(u32 r){struct Ctx *x=CTX;if(!x->lcount)return;if(r>=x->lcount)r=x->lcount-1;x->lsel=r;if(r<x->ltop)x->ltop=r;else if(r>=x->ltop+LIST_VIS)x->ltop=r-LIST_VIS+1;paint_dialog();}
 static void open_up(void){struct Ctx *x=CTX;u32 n=slen(x->dir);if(!n)return;n--;while(n&&x->dir[n-1]!='/')n--;x->dir[n]=0;list_docs();paint_all();}
 static void leave_dialog(void);
 /* Enter on a row: into the folder, up, or the file into the page. */
 static void open_row(void){
- struct Ctx *x=CTX;if(!x->lcount)return;u16 e=LIST[x->lsel];
+ struct Ctx *x=CTX;if(!x->lcount)return;u32 e=LIST[x->lsel];
  if(e==UP_ROW){open_up();return;}
  if(e&FOLDER_ROW){const char *f=FNAMES[e&~FOLDER_ROW];u32 n=slen(x->dir),m=slen(f);if(n+m+2>sizeof(x->dir)){scat(x->msg,0,"Ruta demasiado larga");paint_status();return;}
   for(u32 i=0;i<m;i++)x->dir[n+i]=f[i];x->dir[n+m]='/';x->dir[n+m+1]=0;list_docs();paint_all();return;}
@@ -976,7 +984,7 @@ static void saveas_confirm(int replace){
  input_strip_ext();
  char full[100];u32 n=scat(full,0,FOLDER);n=scat(full,n,x->input);scat(full,n,FMT_EXT[x->sfmt]);
  if(!name_ok(full)||!x->ilen){scat(x->msg,0,"Escribe un nombre");paint_status();return;}
- if(!replace&&!(x->name[0]&&same(full,x->name))){struct Disk d;int exists=0;if(disk_open(&d)){if(super_ok(&d)&&dir_load(&d))exists=dir_find(full)!=MAX_FILES;disk_close(&d);}
+ if(!replace&&!(x->name[0]&&same(full,x->name))){struct Disk d;int exists=0;if(disk_open(&d)){if(super_ok(&d)&&dir_load(&d))exists=dir_find(full)!=DISCO_NADA;disk_close(&d);}
   if(exists){u32 i=0;for(;full[i];i++)x->input[i]=full[i];x->input[i]=0;enter(M_OVERWRITE);return;}}
  /* SAI and TXT become the page's file; the standard formats are a copy for other computers (the page keeps
   * its name), and count as saved when closing asked for it. */
@@ -1207,7 +1215,7 @@ static u32 text_pos(u32 px,u32 py){
 }
 static u32 hit(u32 px,u32 py){
  struct Ctx *x=CTX;
- if(py<x->bar){if(px>=x->W-x->bar)return H_CLOSE;for(u32 i=0;i<NBUTTONS;i++)if(px>=x->bx[i]&&px<x->bx[i]+x->bw[i])return H_NEW+i;return H_NONE;}
+ if(py<x->bar){if(px>=x->W-x->bar)return H_CLOSE;if(px>=x->W-2*x->bar&&ventana_puede())return H_MIN;for(u32 i=0;i<NBUTTONS;i++)if(px>=x->bx[i]&&px<x->bx[i]+x->bw[i])return H_NEW+i;return H_NONE;}
  if(py<x->bar+x->fbar){for(u32 i=0;i<NFBUTTONS;i++)if(px>=x->fx[i]&&px<x->fx[i]+x->fw[i])return H_FONT+i;return H_NONE;}
  return H_NONE;
 }
@@ -1254,6 +1262,7 @@ static int mouse(void){
   menu_open(x->ppx,x->ppy);return 0;}
  if(!pressed)return 0;
  u32 h=hit(x->ppx,x->ppy);
+ if(h==H_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h==H_CLOSE){if(x->mode!=M_EDIT)return 0;guarded(A_QUIT);return x->quit;}
  if(x->mode!=M_EDIT){dialog_click(x->ppx,x->ppy);return x->quit;}
  if(h>=H_NEW&&h<=H_COLOR){click_button(h);return x->quit;}
@@ -1344,5 +1353,6 @@ u64 mod_main(const struct Kapi *k,const char *args){
  char line[160]="editor ";u32 n=7;for(u32 i=0;args[i]&&n<159;i++)line[n++]=args[i];line[n]=0;
  editor_impl(line,0);
  fonts_free();if(GTAB){k->free(GTAB,tp);k->free(GARENA,ap);k->free(GSCR,scp);}
+ if(LIST){k->free(LIST,list_pages);LIST=0;list_cap=0;}
  k->free(ctx_mem,cp);k->free(saved_mem,sp);return 0;
 }

@@ -66,7 +66,7 @@ static struct Disco *n2_disco(void) {
 static void n2_cookies_load(void) {
 	struct Disco *d = n2_disco(); volatile u32 *w = (volatile u32 *)N2_JAR;
 	if (!d || !d->abrir()) return;
-	for (u32 i = 0; i < MAX_FILES; i++) {
+	for (u32 i = 0; i < d->total; i++) {
 		const struct Entry *e = &d->dir[i]; u32 k = 0;
 		if (!e->used) continue;
 		while (N2_JAR_FILE[k] && e->name[k] == N2_JAR_FILE[k]) k++;

@@ -3,13 +3,14 @@
  * Software libre: puedes redistribuirlo y modificarlo bajo la Licencia Pública General de GNU, versión 3 o (a tu elección) cualquier versión posterior.
  * Se distribuye SIN NINGUNA GARANTÍA. Texto completo en el archivo LICENSE. */
 /* The disk service DISCO.MOD publishes as "disco": Sistema IA Ñ's data partition (LBA 65536 on, type 0xDB) and
- * its file system (superblock, 4096-entry directory, contiguous extents), on the AHCI disk. Writes below the
+ * its file system (superblock, directory, contiguous extents), on the AHCI disk. The directory has no fixed size
+ * (user, 2026-12-20: the only limit is to be the space of the disk): it grows by itself, so count with total. Writes below the
  * data partition are refused by the module itself. Messages go to error[], never to the screen. */
 #ifndef NUCLEO2_DISCO_H
 #define NUCLEO2_DISCO_H
 #define DISCO_MAGIC 0x4f435344u /* "DSCO" */
 #define DATA_LBA 65536ull
-#define MAX_FILES 4096u
+#define DISCO_NADA 0xffffffffu   /* buscar: no file of that name */
 struct Entry {char name[96]; u64 lba, bytes; u32 used, pad[3];};
 struct Disco {
 	u32 magic, version;
@@ -18,7 +19,7 @@ struct Disco {
 	int (*leer)(u64 lba, void *data, u32 sectors);              /* any sector (read only) */
 	int (*escribir)(const char *name, const u8 *data, u64 bytes); /* a file in the data partition */
 	int (*borrar)(const char *name);
-	const struct Entry *dir;       /* MAX_FILES entries, valid between abrir and cerrar */
+	const struct Entry *volatile dir; /* total entries, valid between abrir and cerrar; it may move when a file is added */
 	u64 sectors;                   /* of the whole disk */
 	char error[96];
 	/* Big files a piece at a time (BAJAR.MOD, 2026-11-19): a free extent is found, filled, and only then named. */
@@ -32,5 +33,9 @@ struct Disco {
 	int (*aplicar)(const u8 *pkg, u64 bytes);
 	/* Version 3 (2026-12-18): 1 = the disk is left alone (INSTALAR.MOD is at work), 0 = taken back. */
 	void (*soltar)(int on);
+	/* Version 4 (2026-12-20): the directory grows. */
+	volatile u32 total;                                         /* entries in dir, used or not */
+	u32 (*buscar)(const char *name);                            /* the index in dir, or DISCO_NADA */
+	u64 (*libre)(void);                                         /* free sectors of the files area */
 };
 #endif

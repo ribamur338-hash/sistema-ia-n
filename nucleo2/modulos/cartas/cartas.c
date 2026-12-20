@@ -26,7 +26,7 @@ typedef int32_t s32;typedef int64_t s64;typedef signed char s8;typedef uint16_t 
 #define PTR_H 18u
 #define NO_HIT 0xffffu
 #define PAGINA 9u
-enum {H_CLOSE=100,H_MAIN,H_NEW,H_PREV,H_NEXT,H_NIV=200,H_PILE=1000};
+enum {H_MIN=99,H_CLOSE=100,H_MAIN,H_NEW,H_PREV,H_NEXT,H_NIV=200,H_PILE=1000};
 enum {F_SORTEO,F_TIRAR,F_ELEGIR,F_RESULTADO,F_FIN};
 struct Ctx {
  u32 s,k,ox,oy,rw,rh,m;
@@ -446,6 +446,8 @@ static void paint(void){
  s32 cx,cy,d;close_btn(&cx,&cy,&d);int on=x->hover==H_CLOSE;
  if(on)disc(cx+d/2,cy+d/2,d/2,0xf0524b,0xc42b1c);else rr_fill(cx,cy,d,d,d/2,0xffffff,0xffffff,30);
  s32 a=d*3/10,b=d-a;u32 col=on?0xffffff:0xc8d6ee;line(cx+a,cy+a,cx+b-1,cy+b-1,1,col);line(cx+b-1,cy+a,cx+a,cy+b-1,1,col);
+ /* 2026-12-18: "-", to minimise (include/minimo.h). */
+ if(ventana_puede()){cx-=d+Z(6);on=x->hover==H_MIN;rr_fill(cx,cy,d,d,d/2,0xffffff,0xffffff,on?100:30);rr_fill(cx+a,cy+d/2-1,d-2*a,2,0,0xffffff,0xffffff,on?255:200);}
  blit();
 }
 /* ---- The game (as Tribus.exe, Desktop\fichas\juego_windows\tribus.c of 2026-12-05) ---- */
@@ -710,6 +712,7 @@ static void page(s32 d){struct Ctx *x=CTX;s32 p=(s32)x->pag+d;if(p<0||p>=(s32)pa
 static u32 hit(u32 fx,u32 fy){
  struct Ctx *c=CTX;if(fx<c->ox||fy<c->oy)return NO_HIT;s32 x=(s32)(fx-c->ox),y=(s32)(fy-c->oy),bx,by,bw,bh,d;
  close_btn(&bx,&by,&d);if(x>=bx&&x<bx+d&&y>=by&&y<by+d)return H_CLOSE;
+ bx-=d+Z(6);if(x>=bx&&x<bx+d&&y>=by&&y<by+d&&ventana_puede())return H_MIN;
  main_btn(&bx,&by,&bw,&bh);if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh)return H_MAIN;
  new_btn(&bx,&by,&bw,&bh);if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh)return H_NEW;
  for(u32 i=0;i<2;i++){niv_btn(i,&bx,&by,&bw,&bh);if(x>=bx&&x<bx+bw&&y>=by&&y<by+bh)return H_NIV+i;}
@@ -744,6 +747,7 @@ static int mouse(void){
  u32 b=raton->buttons,pressed=b&~x->buttons&1;x->buttons=b;if(!pressed)return 0;
  u32 h=hit(x->px,x->py);
  if(h==H_CLOSE)return 1;
+ if(h==H_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h==H_MAIN)main_action();else if(h==H_NEW)new_game();else if(h==H_NIV||h==H_NIV+1)set_level(h-H_NIV+1);else if(h==H_PREV)page(-1);else if(h==H_NEXT)page(1);
  else if(h<6)toggle(h);else if(h>=H_PILE&&h!=NO_HIT)toggle_pile(h-H_PILE);else return 0;
  paint();return 0;

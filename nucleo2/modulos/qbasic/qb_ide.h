@@ -217,7 +217,7 @@ static void ed_scroll_to_cursor(void) {
 
 /* ---- Waiting for keys ---- */
 static int ide_key(void) {           /* the picture again at most ten times a second while waiting (the cursor blinks) */
-	uint64_t last = 0; int first = 1;
+	uint64_t last = 0, fase = 0; int first = 1;
 	for (;;) {
 		int k = IH->key();
 		if (k == QK_CLOSE) { E.want_close = 1; return 27; }   /* the window's X: out of any box, then Salir */
@@ -227,7 +227,8 @@ static int ide_key(void) {           /* the picture again at most ten times a se
 		if (e == QK_CLOSE) e = 0;
 		if (e) return e;
 		uint64_t t = IH->ms();
-		if (first || t - last >= 100) { blink_on = 1; ide_show(); blink_on = 0; last = t; first = 0; }
+		if (first || t - last >= 100 || t / 270 != fase) { fase = t / 270;   /* also just when the cursor changes: an even blink */
+			 blink_on = 1; ide_show(); blink_on = 0; last = t; first = 0; }
 		if (IH->idle) IH->idle();
 	}
 }

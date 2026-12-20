@@ -45,7 +45,10 @@ static void draw(struct Grab *g, int only) {
 	if (only) goto status;
 	rect(bx + 4 * k, by + 4 * k, bw, bh, 0x334155); rect(bx, by, bw, bh, 0xf8fafc);
 	rect(bx, by, bw, 34 * k, 0x0f172a); rect(bx, by + 34 * k, bw, k, 0x22d3ee);
-	txt(bx + 14 * k, by + 9 * k, "Grabar pantalla", 0xffffff); txt(bx + bw - 14 * k - idioma_celdas(K, "Esc: salir") * 8 * k, by + 9 * k, "Esc: salir", 0x94a3b8);
+	txt(bx + 14 * k, by + 9 * k, "Grabar pantalla", 0xffffff); 
+	/* 2026-12-18: "-" and X, as in the other programs. */
+	rect(bx + bw - 44 * k, by, 44 * k, 34 * k, 0xc42b1c); txt(bx + bw - 26 * k, by + 9 * k, "X", 0xffffff);
+	if (ventana_puede()) { rect(bx + bw - 88 * k, by, 44 * k, 34 * k, 0x334155); rect(bx + bw - 73 * k, by + 17 * k, 14 * k, 2 * k, 0xffffff); }
 	txt(bx + 24 * k, by + 50 * k, "Duraci\242n:", 0x334155);
 	for (u32 i = 0; i < 5; i++) { btn(i, &x, &y, &w, &h); u32 on = i == dsel; rect(x, y, w, h, on ? 0x1e293b : 0xe2e8f0); rect(x, y + h - k, w, k, on ? 0x22d3ee : 0x94a3b8); txt(x + (w - idioma_celdas(K, DUR_T[i]) * 8 * k) / 2, y + (h - 16 * k) / 2, DUR_T[i], on ? 0xffffff : 0x1b2333); }
 	txt(bx + 24 * k, by + 112 * k, "Fotos por segundo:", 0x334155);
@@ -95,6 +98,10 @@ u64 grabar_ventana(const struct Kapi *k, struct Grab *g) {
 		if (c == 0x50 && g->estado == 0 && fsel) { fsel--; draw(g, 0); }
 		u32 nx = (u32)raton->x, ny = (u32)raton->y, b = raton->buttons, pressed = b & ~buttons & 1; buttons = b;
 		if (nx != px || ny != py) { ptr_hide(); px = nx; py = ny; ptr_show(); }
+		if (pressed && py >= by && py < by + 34 * k_ && px < bx + bw) {
+			if (px >= bx + bw - 44 * k_) break;
+			if (px >= bx + bw - 88 * k_ && ventana_puede()) { ptr_hide(); ventana_minimizar(); draw(g, 0); continue; }
+		}
 		if (pressed) act = hit(px, py);
 		if (act < 5 && g->estado == 0) { dsel = act; draw(g, 0); }
 		else if (act >= 5 && act < 8 && g->estado == 0) { fsel = act - 5; draw(g, 0); }

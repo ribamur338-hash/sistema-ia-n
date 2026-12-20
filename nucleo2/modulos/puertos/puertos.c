@@ -22,7 +22,7 @@ static u32 S,ox,oy,rw,rh,top,rows,count;static u32 *saved,*cv;
 static u32 *dst_,tx_,ty_,tw_,th_;
 static u32 px_,py_,under_on,buttons,hover;static u32 under[PTR_W*PTR_H];
 static struct RedVisto list[RED_VISTOS];
-enum {H_NONE,H_CLOSE,H_CLEAR};
+enum {H_NONE,H_CLOSE,H_CLEAR,H_MIN=9};
 /* ---- Text ---- */
 static void put_s(char *o,u32 *k,u32 max,const char *t){t=idioma_tr(K,t);while(*t&&*k<max-1){if(*t>=1&&*t<=8&&*k+2>=max)break;o[(*k)++]=*t++;}o[*k]=0;}   /* each piece translated (include/idioma.h) */
 static void put_u(char *o,u32 *k,u32 max,u64 v){char d[24];u32 n=0;do d[n++]=(char)('0'+v%10);while(v/=10);while(n&&*k<max-1)o[(*k)++]=d[--n];o[*k]=0;}
@@ -141,11 +141,20 @@ static void paint_foot(void){
  const char *b="Borrar lista";font_text(bx+(bw-(s32)tlen(b)*8*(s32)S)/2,(s32)y+9*(s32)S,b,0xffffff,S);
  blit(24*S,y,rw-48*S,34*S);
 }
+/* 2026-12-18: "-", to minimise (include/minimo.h). */
+static u32 min_x(void){return close_x()-30*S;}
+static void paint_min(void){
+ if(!ventana_puede())return;
+ clip(0,0,rw,rh);s32 x=(s32)min_x(),y=16*(s32)S,d=24*(s32)S;int on=hover==H_MIN;u32 col=on?0xffffff:0xc8d6ee;
+ fill(x,y,d,d,PANEL);rr_fill(x,y,d,d,d/2,0xffffff,0xffffff,on?90:20);fill(x+d*3/10,y+d/2-(s32)S,d-2*(d*3/10),2*(s32)S,col);
+ blit((u32)x,(u32)y,(u32)d,(u32)d);
+}
 static void paint_close(void){
  clip(0,0,rw,rh);s32 x=(s32)close_x(),y=16*(s32)S,d=24*(s32)S;fill(x,y,d,d,PANEL);
  int on=hover==H_CLOSE;if(on)rr_fill(x,y,d,d,d/2,0xf0524b,0xc42b1c,255);else rr_fill(x,y,d,d,d/2,0xffffff,0xffffff,20);
  s32 a=d*3/10,b=d-a;u32 col=on?0xffffff:0xc8d6ee;line(x+a,y+a,x+b-1,y+b-1,(s32)S,col);line(x+b-1,y+a,x+a,y+b-1,(s32)S,col);
  blit((u32)x,(u32)y,(u32)d,(u32)d);
+ paint_min();
 }
 static void paint_all(void){
  for(u32 j=0;j<rh;j++)for(u32 i=0;i<rw;i++)cv[(u64)j*rw+i]=mix(saved[(u64)j*rw+i],0,150);
@@ -161,6 +170,7 @@ static void paint_all(void){
 static u32 hit(u32 fx,u32 fy){
  if(fx<ox||fy<oy)return H_NONE;u32 x=fx-ox,y=fy-oy,d=24*S;
  if(x>=close_x()&&x<close_x()+d&&y>=16*S&&y<16*S+d)return H_CLOSE;
+ if(x>=min_x()&&x<min_x()+d&&y>=16*S&&y<16*S+d&&ventana_puede())return H_MIN;
  if(x>=clear_x()&&x<clear_x()+150*S&&y>=foot_y()&&y<foot_y()+34*S)return H_CLEAR;
  return H_NONE;
 }
@@ -184,9 +194,9 @@ static u32 keys(void){
 static int mouse(void){
  u32 nx=(u32)raton->x,ny=(u32)raton->y;
  if(nx!=px_||ny!=py_){pointer_hide();px_=nx;py_=ny;pointer_show();
-  u32 h=hit(px_,py_);if(h!=hover){u32 was=hover;hover=h;if(was==H_CLOSE||h==H_CLOSE)paint_close();if(was==H_CLEAR||h==H_CLEAR)paint_foot();}}
+  u32 h=hit(px_,py_);if(h!=hover){u32 was=hover;hover=h;if(was==H_CLOSE||h==H_CLOSE||was==H_MIN||h==H_MIN)paint_close();if(was==H_CLEAR||h==H_CLEAR)paint_foot();}}
  u32 b=raton->buttons,pressed=b&~buttons&1;buttons=b;if(!pressed)return 0;
- u32 h=hit(px_,py_);if(h==H_CLOSE)return 1;if(h==H_CLEAR)clear();
+ u32 h=hit(px_,py_);if(h==H_CLOSE)return 1;if(h==H_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}if(h==H_CLEAR)clear();
  return 0;
 }
 u64 mod_main(const struct Kapi *k,const char *args){

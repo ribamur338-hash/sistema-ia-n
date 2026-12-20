@@ -97,28 +97,27 @@ static int file_get(struct Disk *d,u32 k,u8 *to,u64 bytes){
  * files are gathered into parts the first time the library is read, each deleted only after its part is written. */
 #define SAB_PART "IA/Investigado/saber_"
 #define PART_BYTES (2u<<20)
-static int sab_part=-1;static u32 sab_part_len;static u8 *part_buf;static u16 part_list[MAX_FILES];
+static int sab_part=-1;static u32 sab_part_len;static u8 *part_buf;
+#define PART_LIST 4096u   /* old files gathered into one part at most; the rest go in the next */
+static u32 part_list[PART_LIST];
 static void part_name(char *o,u32 i){u32 k=0;const char *p=SAB_PART;while(*p)o[k++]=*p++;o[k++]=(char)('0'+i/100%10);o[k++]=(char)('0'+i/10%10);o[k++]=(char)('0'+i%10);o[k++]='.';o[k++]='t';o[k++]='x';o[k++]='t';o[k]=0;}
 static u32 part_num(const char *n){const char *p=n;u32 k=0;while(SAB_PART[k])k++;p+=k;u32 v=0;while(*p>='0'&&*p<='9')v=v*10+(u32)(*p++-'0');return v;}
-static int dir_has_room(void){for(u32 i=0;i<MAX_FILES;i++)if(!DIR[i].used)return 1;return 0;}
 static int part_write(struct Disk *d,u32 cl,u32 nl){
  char name[64];part_name(name,(u32)(sab_part+1));
- char first[96];u64 fb=0;int freed=0;
- if(!dir_has_room()){u32 k=part_list[0];for(u32 z=0;z<96;z++)first[z]=DIR[k].name[z];fb=DIR[k].bytes;if(!DS->borrar(first))return 0;freed=1;}
- if(!file_put(d,name,part_buf,cl)){if(freed)file_put(d,first,part_buf,fb);return 0;}   /* the first one back as it was */
+ if(!file_put(d,name,part_buf,cl))return 0;
  sab_part++;sab_part_len=cl;
- for(u32 i=freed?1:0;i<nl;i++){char nm[96];u32 k=part_list[i];for(u32 z=0;z<96;z++)nm[z]=DIR[k].name[z];DS->borrar(nm);}
+ for(u32 i=0;i<nl;i++){char nm[96];u32 k=part_list[i];for(u32 z=0;z<96;z++)nm[z]=DIR[k].name[z];DS->borrar(nm);}
  return 1;
 }
 static void sab_gather(struct Disk *d){
  if(!part_buf)part_buf=raw_alloc(PART_BYTES);if(!part_buf)return;
  u32 cl=0,nl=0,moved=0;
- for(u32 k=0;k<MAX_FILES;k++){
+ for(u32 k=0;k<DS->total;k++){
   if(!DIR[k].used||!has_prefix(DIR[k].name,SAB_DIR)||has_prefix(DIR[k].name,SAB_PART))continue;
   u64 bytes=DIR[k].bytes;if(!bytes||bytes+1>PART_BYTES)continue;
-  if(cl+bytes+1>PART_BYTES){if(!part_write(d,cl,nl))return;moved+=nl;cl=0;nl=0;}
+  if(cl+bytes+1>PART_BYTES||nl==PART_LIST){if(!part_write(d,cl,nl))return;moved+=nl;cl=0;nl=0;}
   if(!file_get(d,k,part_buf+cl,bytes))return;
-  cl+=(u32)bytes;if(part_buf[cl-1]!='\n')part_buf[cl++]='\n';part_list[nl++]=(u16)k;
+  cl+=(u32)bytes;if(part_buf[cl-1]!='\n')part_buf[cl++]='\n';part_list[nl++]=k;
  }
  if(nl&&part_write(d,cl,nl))moved+=nl;
  if(moved){text("IA: he juntado ");num(moved);text(" temas investigados en ");num((u64)(sab_part+1));text(" archivos\n");}
@@ -128,7 +127,7 @@ static int sab_load(void){
  struct Disk d;if(!disk_open(&d))return 0;
  int ok=0,skipped=0;u32 old=0;sab_part=-1;sab_part_len=0;
  if(super_ok(&d)&&dir_load(&d)){ok=1;
-  for(u32 k=0;k<MAX_FILES&&ok;k++){if(!DIR[k].used||!has_prefix(DIR[k].name,SAB_DIR))continue;u64 bytes=DIR[k].bytes;
+  for(u32 k=0;k<DS->total&&ok;k++){if(!DIR[k].used||!has_prefix(DIR[k].name,SAB_DIR))continue;u64 bytes=DIR[k].bytes;
    if(has_prefix(DIR[k].name,SAB_PART)){int p=(int)part_num(DIR[k].name);if(p>sab_part){sab_part=p;sab_part_len=(u32)bytes;}}else old++;
    if(!bytes)continue;if(S->sab_len+bytes+1>SAB_BYTES){skipped=1;continue;}if(!file_get(&d,k,S->sab+S->sab_len,bytes)){ok=0;break;}
    S->sab_len+=(u32)bytes;if(S->sab[S->sab_len-1]!='\n')S->sab[S->sab_len++]='\n';}
@@ -151,9 +150,9 @@ static int sab_save(const u8 *title,u32 tn,u32 at,u32 len){
  if(!part_buf)part_buf=raw_alloc(PART_BYTES);if(!part_buf||len>PART_BYTES)return 0;
  struct Disk d;if(!disk_open(&d))return 0;int ok=0;
  if(super_ok(&d)&&dir_load(&d)){
-  char name[64];u32 k=MAX_FILES,have=0;
+  char name[64];u32 k=DISCO_NADA,have=0;
   if(sab_part>=0&&sab_part_len+len<=PART_BYTES){part_name(name,(u32)sab_part);k=dir_find(name);}
-  if(k!=MAX_FILES&&DIR[k].bytes+len<=PART_BYTES&&file_get(&d,k,part_buf,DIR[k].bytes))have=(u32)DIR[k].bytes;
+  if(k!=DISCO_NADA&&DIR[k].bytes+len<=PART_BYTES&&file_get(&d,k,part_buf,DIR[k].bytes))have=(u32)DIR[k].bytes;
   else{sab_part++;part_name(name,(u32)sab_part);}
   memcpy(part_buf+have,S->sab+at,len);
   ok=file_put(&d,name,part_buf,have+len);if(ok)sab_part_len=have+len;
@@ -167,7 +166,7 @@ static void web_log(const char *why,const char *url){
  struct Disk d;if(!disk_open(&d))return;
  if(super_ok(&d)&&dir_load(&d)){
   u32 have=0,k=dir_find(LOG_NAME);
-  if(k!=MAX_FILES&&DIR[k].bytes<=LOG_BYTES&&file_get(&d,k,S->logb,DIR[k].bytes))have=(u32)DIR[k].bytes;
+  if(k!=DISCO_NADA&&DIR[k].bytes<=LOG_BYTES&&file_get(&d,k,S->logb,DIR[k].bytes))have=(u32)DIR[k].bytes;
   /* Full: the older half goes, from a line start. */
   if(have+400>LOG_BYTES){u32 cut=have/2;while(cut<have&&S->logb[cut-1]!='\n')cut++;memcpy(S->logb,S->logb+cut,have-cut);have-=cut;}
   char *o=(char *)S->logb+have;u32 n=0;
@@ -188,7 +187,7 @@ static void conv_save(const char *q){
  struct Disk d;if(!disk_open(&d))return;
  if(super_ok(&d)&&dir_load(&d)){
   u8 *b=S->convb;u32 have=0,k=dir_find(CONV_NAME);
-  if(k!=MAX_FILES&&DIR[k].bytes<=CONV_BYTES&&file_get(&d,k,b,DIR[k].bytes))have=(u32)DIR[k].bytes;
+  if(k!=DISCO_NADA&&DIR[k].bytes<=CONV_BYTES&&file_get(&d,k,b,DIR[k].bytes))have=(u32)DIR[k].bytes;
   /* Full: the older half goes, from a line start. */
   if(have+S->conv_len+1600>CONV_BYTES){u32 cut=have/2;while(cut<have&&b[cut-1]!='\n')cut++;memcpy(b,b+cut,have-cut);have-=cut;}
   char *o=(char *)b+have;u32 n=0;

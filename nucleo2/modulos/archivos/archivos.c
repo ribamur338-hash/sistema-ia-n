@@ -29,7 +29,7 @@ static int disk_open(struct Disk *d){(void)d;disco=(struct Disco *)K->find("disc
 static int super_ok(struct Disk *d){(void)d;return 1;}
 static int dir_load(struct Disk *d){(void)d;return 1;}
 static void disk_close(struct Disk *d){(void)d;disco->cerrar();}
-static u32 dir_find(const char *n){for(u32 i=0;i<MAX_FILES;i++)if(DIR[i].used&&same(DIR[i].name,n))return i;return MAX_FILES;}
+static u32 dir_find(const char *n){return disco->buscar(n);}
 /* nucleo2: its state and the screen under it are its own pages (mod_main). */
 static struct Ctx *ctx_mem;
 static u8 *saved_mem;
@@ -42,7 +42,7 @@ static u8 *saved_mem;
 enum {ROOT,DATOS,MODULOS,NUCLEO,SISTEMA,USBV,VIEWS};
 enum {DATA_OK,DATA_NO_DISK,DATA_NO_FORMAT};
 /* menu: the right button's menu is open at menu_x, menu_y; open_name: the file to give to the editor. */
-struct Ctx {u32 closing,view,sel,top,count,px,py,under_on,s,data,dirty,buttons,click_row,ask,menu,menu_x,menu_y,menu_sel;u64 mx,my,click_at;char nm[100],ty[24],sz[24],msg[80],path[96],open_name[100];u32 under[PW*PH];u16 order[MAX_FILES];
+struct Ctx {u32 closing,view,sel,top,count,px,py,under_on,s,data,dirty,buttons,click_row,ask,menu,menu_x,menu_y,menu_sel;u64 mx,my,click_at;char nm[100],ty[24],sz[24],msg[80],path[96],open_name[100];u32 under[PW*PH];u32 *order,order_cap;
  /* The clipboard (1: a file of C:, 2: one of the USB stick) and the stick main folder (PEN.MOD). */
  u32 clip_from,usb_n,usb_seen;u64 scan_at;char clip[100],usbmsg[80];struct PenItem usb[256];};
 enum {XI_OPEN,XI_COPY,XI_PASTE,XI_DEL,XMENU};
@@ -121,7 +121,7 @@ static void pack_name(char *out,u32 i){const volatile struct PackEntry *e=entrie
 static void disk_name(char *out,u32 i){const char *n=DIR[i].name;u32 o=0;for(u32 k=0;k<95&&n[k];k++){u8 c=(u8)n[k];if(c>=0x80&&c<0xc0)continue;out[o++]=c<32||c>=0x80?'?':(char)c;}out[o]=0;}
 /* Inside Datos, names with '/' make folders: "IA/Investigado/tema.txt" shows IA, then Investigado.
  * order[] keeps DIR indexes; FOLDER_BIT marks a row that stands for the folder of that entry. */
-#define FOLDER_BIT 0x8000u
+#define FOLDER_BIT 0x80000000u
 static u32 plen(void){return slen(CTX->path);}
 static int in_path(u32 i){const char *n=DIR[i].name,*p=CTX->path;while(*p)if(*n++!=*p++)return 0;return 1;}
 /* The piece of entry i shown at this level, and whether it is a folder. */
@@ -142,22 +142,32 @@ static int row(u32 i){
  }
 }
 static int before(const char *a,const char *b){for(;;a++,b++){char p=low(*a),q=low(*b);if(p!=q)return (u8)p<(u8)q;if(!p)return 0;}}
-static void row_name(char *o,u16 v){if(CTX->view==DATOS)piece(o,v&~FOLDER_BIT);else if(CTX->view==USBV)copy(o,CTX->usb[v&~FOLDER_BIT].nombre,100);else pack_name(o,v);}
+static void row_name(char *o,u32 v){if(CTX->view==DATOS)piece(o,v&~FOLDER_BIT);else if(CTX->view==USBV)copy(o,CTX->usb[v&~FOLDER_BIT].nombre,100);else pack_name(o,v);}
 /* Folders first, then by name. */
-static int goes_before(u16 a,u16 b,const char *na,const char *nb){if((a^b)&FOLDER_BIT)return (a&FOLDER_BIT)!=0;return before(na,nb);}
+static int goes_before(u32 a,u32 b,const char *na,const char *nb){if((a^b)&FOLDER_BIT)return (a&FOLDER_BIT)!=0;return before(na,nb);}
 static void sort_names(void){
  struct Ctx *x=CTX;char a[100],b[100];
- for(u32 i=1;i<x->count;i++){u16 v=x->order[i];row_name(a,v);u32 j=i;
-  while(j){row_name(b,x->order[j-1]);if(!goes_before(v,x->order[j-1],a,b))break;x->order[j]=x->order[j-1];j--;}
+ u32 gap=1;while(gap<x->count/3)gap=gap*3+1;
+ for(;gap;gap/=3)for(u32 i=gap;i<x->count;i++){u32 v=x->order[i];row_name(a,v);u32 j=i;
+  while(j>=gap){row_name(b,x->order[j-gap]);if(!goes_before(v,x->order[j-gap],a,b))break;x->order[j]=x->order[j-gap];j-=gap;}
   x->order[j]=v;}
 }
+static void say(const char *t);
+/* Room for n rows (2026-12-20: the disk has no fixed number of files). */
+static int order_room(u32 n){
+ struct Ctx *x=CTX;if(n<=x->order_cap)return 1;
+ u64 pages=((u64)n*4+4095)/4096;u32 *o=K->alloc(pages);if(!o)return 0;
+ if(x->order)K->free(x->order,((u64)x->order_cap*4+4095)/4096);
+ x->order=o;x->order_cap=(u32)(pages*1024);return 1;
+}
 static void list_datos(void){
- struct Ctx *x=CTX;if(x->data!=DATA_OK)return;char a[100],b[100];
- for(u32 i=0;i<MAX_FILES;i++){if(!DIR[i].used||!in_path(i))continue;
-  if(!piece(a,i)){x->order[x->count++]=(u16)i;continue;}
+ struct Ctx *x=CTX;if(x->data!=DATA_OK)return;char a[100],b[100];u32 total=disco->total;
+ if(!order_room(total)){say("Sin memoria para la lista de archivos");return;}
+ for(u32 i=0;i<total;i++){if(!DIR[i].used||!in_path(i))continue;
+  if(!piece(a,i)){x->order[x->count++]=i;continue;}
   /* One row per folder, however many files it holds. */
   int seen=0;for(u32 r=0;r<x->count&&!seen;r++)if(x->order[r]&FOLDER_BIT){piece(b,x->order[r]&~FOLDER_BIT);seen=same(a,b);}
-  if(!seen)x->order[x->count++]=(u16)(i|FOLDER_BIT);}
+  if(!seen)x->order[x->count++]=i|FOLDER_BIT;}
  sort_names();
 }
 /* The USB stick (2026-11-19): read through PEN.MOD, started here if nobody has yet. */
@@ -169,15 +179,15 @@ static void list_usb(void){
  if(!p){copy(x->usbmsg,"Falta PEN.MOD: no se puede leer la memoria USB",80);return;}
  if(!p->abrir()){copy(x->usbmsg,p->error[0]?p->error:"No se puede leer la memoria USB",80);return;}
  x->usb_n=p->listar(x->usb,256);x->usbmsg[0]=0;
- for(u32 i=0;i<x->usb_n;i++)x->order[x->count++]=(u16)(i|(x->usb[i].carpeta?FOLDER_BIT:0));
+ for(u32 i=0;i<x->usb_n;i++)x->order[x->count++]=i|(x->usb[i].carpeta?FOLDER_BIT:0);
  sort_names();if(!x->usb_n)copy(x->usbmsg,"La memoria USB est\xa0 vac\xa1" "a",80);
 }
 static void open_view(u32 v){
- struct Ctx *x=CTX;u32 from=x->view;x->view=v;x->sel=0;x->top=0;x->count=0;
+ struct Ctx *x=CTX;u32 from=x->view;x->view=v;x->sel=0;x->top=0;x->count=0;if(!order_room(1024)){x->view=ROOT;x->count=4;say("Sin memoria para la lista de archivos");return;}
  if(v==ROOT){x->count=4;if(from!=ROOT)x->sel=from-1;}
  else if(v==DATOS)list_datos();
  else if(v==USBV)list_usb();
- else if(v==MODULOS){u32 n=pack()->count;for(u32 i=0;i<n&&i<32;i++)x->order[x->count++]=(u16)i;sort_names();}
+ else if(v==MODULOS){u32 n=pack()->count;for(u32 i=0;i<n&&i<32;i++)x->order[x->count++]=i;sort_names();}
  else x->count=v==NUCLEO?5:3;
  x->click_row=~0u;x->dirty=2;
 }
@@ -219,6 +229,7 @@ static void paint_all(void){
  /* Title bar */
  rect(0,0,W,TH,C_BAR);folder(10*s,(TH-16*s)/2);str(34*s,(TH-16*s)/2,"Explorador de archivos",C_TEXT,40);
  rect(W-44*s,0,44*s,TH,C_CLOSE);glyph8(W-26*s,(TH-16*s)/2,'X',pk(0xffffff));
+ if(ventana_puede())rect(W-72*s,TH/2,12*s,2*s,C_TEXT);   /* "-", to minimise (include/minimo.h) */
  /* Address */
  rect(0,TH,W,AH,C_WIN);rect(0,TH+AH-s,W,s,C_LINE);drive(10*s,TH+(AH-16*s)/2);
  u32 ay=TH+(AH-16*s)/2,ax=34*s;str(ax,ay,x->view==USBV?"USB (D:)":"Sistema IA \245 (C:)",C_TEXT,20);ax+=15*8*s;
@@ -271,7 +282,7 @@ static int copy_name(char *o,const char *n){
  u32 len=slen(n),dot=len;for(u32 i=len;i--;){if(n[i]=='/')break;if(n[i]=='.'){dot=i;break;}}if(!dot||n[dot-1]=='/')dot=len;
  for(u32 t=1;t<1000;t++){u32 k=0;for(;k<dot&&k<70;k++)o[k]=n[k];const char *c="-copia";while(*c)o[k++]=*c++;
   if(t>1){char b[12];num_str(b,t);for(u32 i=0;b[i];i++)o[k++]=b[i];}
-  for(u32 i=dot;i<len&&k<95;i++)o[k++]=n[i];o[k]=0;if(dir_find(o)==MAX_FILES)return 1;}
+  for(u32 i=dot;i<len&&k<95;i++)o[k++]=n[i];o[k]=0;if(dir_find(o)==DISCO_NADA)return 1;}
  return 0;
 }
 static int esc_pressed(void){
@@ -323,7 +334,7 @@ static const char *base_name(const char *n){const char *b=n;for(;*n;n++)if(*n=='
 static int paste_name(char *o,const char *file){
  struct Ctx *x=CTX;u32 n=slen(x->path),b=slen(base_name(file));if(n+b>94)return 0;
  copy(o,x->path,96);copy(o+n,base_name(file),96-n);
- if(dir_find(o)==MAX_FILES)return 1;
+ if(dir_find(o)==DISCO_NADA)return 1;
  char t[100];copy(t,o,100);return copy_name(o,t);
 }
 static void do_paste(void){
@@ -339,7 +350,7 @@ static void do_paste(void){
  if(x->view!=DATOS||x->data!=DATA_OK){say("Aqu\xa1 no se puede pegar: abre Datos o USB (D:)");return;}
  char name[100];
  if(x->clip_from==1){
-  u32 k=dir_find(x->clip);if(k==MAX_FILES){say("El archivo copiado ya no est\xa0");return;}
+  u32 k=dir_find(x->clip);if(k==DISCO_NADA){say("El archivo copiado ya no est\xa0");return;}
   if(!paste_name(name,x->clip)){say("Nombre demasiado largo");return;}
   copy_file(k,at,name);return;
  }
@@ -397,7 +408,7 @@ static int click(u32 mx,u32 my){
  struct Ctx *x=CTX;u32 s=S_,W=P.width,H=P.height;
  if(x->ask){if(my>=ASK_BY&&my<ASK_BY+BTN_H){if(mx>=ASK_YES&&mx<ASK_YES+BTN_W)ask_end(1);else if(mx>=ASK_NO&&mx<ASK_NO+BTN_W)ask_end(0);}return 0;}
  x->msg[0]=0;x->dirty=x->dirty?x->dirty:1;
- if(my<TH){if(mx>=W-44*s){CTX->closing=1;return 1;}return 0;}
+ if(my<TH){if(mx>=W-44*s){CTX->closing=1;return 1;}if(mx>=W-88*s&&ventana_puede()){pointer_hide();ventana_minimizar();pointer_show();}return 0;}
  if(((x->view==DATOS&&x->data==DATA_OK)||x->view==USBV)&&my>=BTN_Y&&my<BTN_Y+BTN_H){if(mx>=BTN_COPY&&mx<BTN_COPY+BTN_W){do_copy();return 0;}if(mx>=BTN_PASTE&&mx<BTN_PASTE+BTN_W){do_paste();return 0;}
   if(x->view==DATOS){if(mx>=BTN_OPEN&&mx<BTN_OPEN+BTN_W){activate();return x->open_name[0]!=0;}if(mx>=BTN_DEL&&mx<BTN_DEL+BTN_W){ask_delete();return 0;}}}
  if(my<TH+AH){go_up();return 0;}
@@ -453,7 +464,7 @@ static void x_resume(void){struct Ctx *x=CTX;struct XKept k;if(!hueco_leer(HUECO
 __attribute__((used,noinline)) static u64 archivos_impl(const char *line,u64 caller){
  const char *arg=line;word(&arg,"archivos");int from_lama=word(&arg,"lama");
  (void)caller;
- struct Ctx *x=CTX;zero(x,sizeof(*x));x->s=P.width>=1600?2:1;x->data=DATA_NO_DISK;
+ struct Ctx *x=CTX;u32 *keep=x->order,kcap=x->order_cap;zero(x,sizeof(*x));x->order=keep;x->order_cap=kcap;x->s=P.width>=1600?2:1;x->data=DATA_NO_DISK;
  struct Disk d;if(disk_open(&d)){x->data=DATA_NO_FORMAT;if(super_ok(&d)&&dir_load(&d))x->data=DATA_OK;disk_close(&d);}
  x->px=(u32)raton->x;x->py=(u32)raton->y;x->buttons=raton->buttons;x->usb_seen=(u32)usb_here();
  teclas_vaciar();
@@ -492,5 +503,6 @@ u64 mod_main(const struct Kapi *k,const char *args){
   if(!cut)line[n++]='.';for(u32 i=0;i<cut&&n<199;i++)line[n++]=folder[i];line[n]=0;
   teclas_vaciar();
  }
+ if(CTX->order)k->free(CTX->order,((u64)CTX->order_cap*4+4095)/4096);
  k->free(ctx_mem,cp);k->free(saved_mem,sp);return 0;
 }

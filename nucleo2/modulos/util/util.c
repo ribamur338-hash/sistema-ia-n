@@ -53,12 +53,17 @@ static struct Disco *disk(void) {
 	return D;
 }
 struct Ent { char name[96]; u64 bytes, lba; };
-static struct Ent E[MAX_FILES]; static u32 NE;
-static void dir_snap(void) { NE = 0; if (!disk()) return; for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used) { struct Ent *e = &E[NE++]; for (u32 j = 0; j < 96; j++) e->name[j] = D->dir[i].name[j]; e->name[95] = 0; e->bytes = D->dir[i].bytes; e->lba = D->dir[i].lba; } D->cerrar(); }
+static struct Ent *E; static u32 *LI, NE, e_cap; static u64 e_pages;   /* room for every file of the disk (2026-12-20) */
+static void snap_free(void) { if (E) K->free(E, e_pages); E = 0; LI = 0; NE = e_cap = 0; }
+static void dir_snap(void) {
+	NE = 0; if (!disk()) return;
+	u32 total = D->total;
+	if (total > e_cap) { snap_free(); e_pages = ((u64)total * (sizeof(struct Ent) + 4) + 4095) / 4096; E = K->alloc(e_pages); if (!E) { D->cerrar(); return; } e_cap = total; LI = (u32 *)(E + total); }
+	for (u32 i = 0; i < total; i++) if (D->dir[i].used) { struct Ent *e = &E[NE++]; for (u32 j = 0; j < 96; j++) e->name[j] = D->dir[i].name[j]; e->name[95] = 0; e->bytes = D->dir[i].bytes; e->lba = D->dir[i].lba; } D->cerrar(); }
 /* A small text file of the disk into buf (0-ended); 0 if not there. */
 static u32 read_small(const char *name, char *buf, u32 max) {
 	if (!disk()) return 0; u32 got = 0;
-	for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && same(D->dir[i].name, name)) {
+	for (u32 i = 0; i < D->total; i++) if (D->dir[i].used && same(D->dir[i].name, name)) {
 		u64 b = D->dir[i].bytes; if (b > max - 1) b = max - 1; static u8 sec[4096];
 		if (b <= 4096 && D->leer(D->dir[i].lba, sec, (u32)((b + 511) / 512 ? (b + 511) / 512 : 1))) { for (u32 j = 0; j < b; j++) buf[j] = (char)sec[j]; got = (u32)b; }
 		break;
@@ -124,11 +129,45 @@ static void cap_task(void *arg) {
 static void copy_task(void *arg) { (void)arg; backup(1); }
 /* The backup runs in the copy that stays in memory (the window's copy goes when it closes). */
 static void start_copy(void) { if (!CAPS.copiando) K->tarea(copy_task, 0, 32); }
+/* ---- Minimising (include/minimo.h), in the copy that stays in memory ---- */
+static struct Minimo MN;
+static int mn_mine(void) { int t = K->tarea_actual(); for (u32 i = 0; i < MINIMO_MAX; i++) if (MN.v[i].estado && MN.v[i].tarea == t) return (int)i; return -1; }
+static int mn_puede(void) { return mn_mine() >= 0; }
+static void mn_espera(u32 i) { while (MN.v[i].estado == 1) K->dormir(15); }
+static void mn_task(void *a) {
+	struct MinimoVentana *v = &MN.v[(u64)a];
+	v->tarea = K->tarea_actual();
+	K->run(v->palabra, v->args);
+	v->tarea = -1; v->estado = 0;
+}
+static void mn_volver(u32 i) { if (i < MINIMO_MAX && MN.v[i].estado == 2) { MN.v[i].estado = 1; mn_espera(i); } }
+static void mn_lanzar(const char *palabra, const char *args, const char *titulo) {
+	u32 i;
+	for (i = 0; i < MINIMO_MAX; i++) if (MN.v[i].estado == 2 && same(MN.v[i].palabra, palabra) && same(MN.v[i].args, args)) { mn_volver(i); return; }
+	for (i = 0; i < MINIMO_MAX && MN.v[i].estado; i++) {}
+	if (i == MINIMO_MAX) { K->run(palabra, args); return; }
+	struct MinimoVentana *v = &MN.v[i];
+	cat0(v->palabra, 0, palabra, sizeof v->palabra); cat0(v->args, 0, args, sizeof v->args); cat0(v->titulo, 0, titulo, sizeof v->titulo);
+	v->tarea = -1; v->estado = 1;
+	if (K->tarea((void *)mn_task, (void *)(u64)i, 64) < 0) { v->estado = 0; K->run(palabra, args); return; }
+	mn_espera(i);
+}
+static int mn_minimizar(void) {
+	int i = mn_mine(); if (i < 0) return 0;
+	u64 n = (u64)P.stride * P.height, pages = (n * 4 + 4095) / 4096; u32 *c = K->alloc(pages); if (!c) return 0;
+	for (u64 j = 0; j < n; j++) c[j] = P.fb[j];
+	MN.v[i].estado = 2;
+	while (MN.v[i].estado == 2) K->dormir(30);
+	for (u64 j = 0; j < n; j++) P.fb[j] = c[j];
+	K->free(c, pages); return 1;
+}
 static void start_resident(int boot) {
 	CP = (struct Cap *)K->find("util.captura");
 	if (CP && CP->magic == CAP_MAGIC) return;
 	CP = &CAPS; CAPS.magic = CAP_MAGIC; CAPS.copiar = start_copy; SCN = (volatile struct Teclas *)K->find("teclas.scan");
 	K->publish("util.captura", (u64)&CAPS); K->keep();
+	MN.magic = MINIMO_MAGIC; MN.version = 1; MN.lanzar = mn_lanzar; MN.volver = mn_volver; MN.puede = mn_puede; MN.minimizar = mn_minimizar;
+	K->publish("ventana.min", (u64)&MN);
 	K->tarea(cap_task, 0, 32);
 	if (boot) {
 		cfg_load();
@@ -145,36 +184,34 @@ static int keep_out(const char *n) {
 static char seen[64][16]; static u32 ns;
 static void copies_list(void) {
 	ns = 0;
-	for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && starts(D->dir[i].name, "Copias/")) { const char *s = D->dir[i].name + 7; char f[16]; u32 j = 0; while (s[j] && s[j] != '/' && j < 15) { f[j] = s[j]; j++; } f[j] = 0; u32 q = 0; while (q < ns && !same(seen[q], f)) q++; if (q == ns && ns < 64) { for (u32 z = 0; z <= j; z++) seen[ns][z] = f[z]; ns++; } }
+	for (u32 i = 0; i < D->total; i++) if (D->dir[i].used && starts(D->dir[i].name, "Copias/")) { const char *s = D->dir[i].name + 7; char f[16]; u32 j = 0; while (s[j] && s[j] != '/' && j < 15) { f[j] = s[j]; j++; } f[j] = 0; u32 q = 0; while (q < ns && !same(seen[q], f)) q++; if (q == ns && ns < 64) { for (u32 z = 0; z <= j; z++) seen[ns][z] = f[z]; ns++; } }
 }
 static void delete_oldest(void) {
 	if (!ns) return;
 	u32 old = 0; for (u32 q = 1; q < ns; q++) { const char *a = seen[q], *b = seen[old]; while (*a && *a == *b) { a++; b++; } if ((u8)*a < (u8)*b) old = q; }
 	char pre[32]; u32 pk = cat0(pre, 0, "Copias/", 32); pk = cat0(pre, pk, seen[old], 32); cat0(pre, pk, "/", 32);
-	for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && starts(D->dir[i].name, pre)) { char nm[96]; for (u32 z = 0; z < 96; z++) nm[z] = D->dir[i].name[z]; D->borrar(nm); }
+	for (u32 i = 0; i < D->total; i++) if (D->dir[i].used && starts(D->dir[i].name, pre)) { char nm[96]; for (u32 z = 0; z < 96; z++) nm[z] = D->dir[i].name[z]; D->borrar(nm); }
 	for (u32 z = 0; z < 16; z++) seen[old][z] = seen[ns - 1][z]; ns--;
 }
-static u32 dir_free(void) { u32 n = 0; for (u32 i = 0; i < MAX_FILES; i++) if (!D->dir[i].used) n++; return n; }
 static void backup(int automatic) {
 	if (CP && CP->copiando) return;
 	if (CP) { CP->copiando = 1; CP->copia_n = 0; CP->copia_total = 0; }
 	char msg[96] = ""; dir_snap();
 	char t[16]; stamp(t, sizeof t); char base[40]; u32 bk = cat0(base, 0, "Copias/", 40); bk = cat0(base, bk, t, 40); cat0(base, bk, "/", 40);
-	u32 total = 0; for (u32 i = 0; i < NE; i++) if (!keep_out(E[i].name) && E[i].bytes <= (64ull << 20)) total++;
+	u32 total = 0; u64 need = 0; for (u32 i = 0; i < NE; i++) if (!keep_out(E[i].name) && E[i].bytes <= (64ull << 20)) { total++; need += (E[i].bytes + 511) / 512; }
 	if (CP) CP->copia_total = total;
 	/* A piece of 1 MiB at a time (2026-11-27: one read of a whole 60 MB file never came back on the HP). */
 	u64 bp = (1ull << 20) / 4096; u8 *buf = K->alloc(bp); u32 done = 0, failed = 0; u64 bytes = 0;
 	if (!buf || (u64)buf + bp * 4096 > 0x100000000ull) { cat(msg, 0, "Sin memoria para la copia", 96); if (buf) K->free(buf, bp); goto out; }
 	if (!disk()) { cat(msg, 0, "No se abre el disco de datos", 96); K->free(buf, bp); goto out; }
-	/* 2026-11-28: the HP's directory was full (4096 of 4096 entries): each copy repeats every file, five were
-	 * kept and the old ones went only after copying, when there was no room left; the copy then failed, was
-	 * not marked done and started again at each boot. Now the oldest go first until there is room, and the
-	 * copies never take more than half the directory. */
-	u32 maxc = total ? (MAX_FILES / 2) / total : 5; if (maxc > 5) maxc = 5;
+	/* The oldest copies go first until there is room for the new one (2026-11-28: they went after copying, when the
+	 * disk was already full, and the copy failed at each boot). 2026-12-20: what counts is the space, not how many
+	 * files: five copies at most, and a twentieth of the disk always left free. */
+	const u32 maxc = 5; u64 spare = D->sectors / 20;
 	copies_list();
-	while (ns && (ns >= maxc || dir_free() < total + 64)) delete_oldest();
-	if (!maxc || dir_free() < total + 64) {
-		u32 k = cat(msg, 0, "Copia no hecha: el disco tiene demasiados archivos (", 96); k = catn(msg, k, MAX_FILES - dir_free(), 96); cat(msg, k, ")", 96);
+	while (ns && (ns >= maxc || D->libre() < need + spare)) delete_oldest();
+	if (!NE || D->libre() < need + spare) {
+		u32 k = cat(msg, 0, NE ? "Copia no hecha: queda poco sitio en el disco (" : "Copia no hecha: no se puede leer la lista de archivos (", 96); k = catsize(msg, k, D->libre() * 512, 96); cat(msg, k, " libres)", 96);
 		D->cerrar(); K->free(buf, bp);
 		cfg_load(); for (u32 z = 0; z < 6; z++) C.copia_dia[z] = t[z]; C.copia_dia[6] = 0; cfg_save();   /* not again at every boot */
 		goto out;
@@ -193,7 +230,7 @@ static void backup(int automatic) {
 		if (CP) CP->copia_n = done + failed;
 		K->ceder();
 	}
-	/* The last ones only (five, fewer when they would take more than half the directory). */
+	/* The last ones only. */
 	copies_list();
 	while (ns > maxc) delete_oldest();
 	D->cerrar(); K->free(buf, bp);
@@ -240,11 +277,15 @@ static void draw_end(void) {
 	u32 w = ww + 8 * k_, h = wh + 8 * k_;
 	for (u32 j = 0; j < h && wy + j < P.height; j++) { u32 *d = (u32 *)(P.fb + (u64)(wy + j) * P.stride + wx); const u32 *s = back + (u64)j * P.stride + wx; u64 n = w; __asm__ volatile("rep movsl" : "+D"(d), "+S"(s), "+c"(n) :: "memory"); }
 }
+enum {W_CLOSE = 990, W_MIN = 991};
 static void frame(const char *title) {
 	u32 k = k_; NH = 0; ptr_hide(); draw_begin();
 	rect(wx + 4 * k, wy + 4 * k, ww, wh, 0x334155); rect(wx, wy, ww, wh, 0xf8fafc);
 	rect(wx, wy, ww, 34 * k, 0x0f172a); rect(wx, wy + 34 * k, ww, k, 0x22d3ee);
-	txt(wx + 14 * k, wy + 9 * k, title, 0xffffff); txt(wx + ww - 14 * k - 11 * 8 * k, wy + 9 * k, "Esc: cerrar", 0x94a3b8);
+	txt(wx + 14 * k, wy + 9 * k, title, 0xffffff); 
+	/* 2026-12-18: "-" and X, as in the other programs. */
+	u32 bx = wx + ww - 44 * k; rect(bx, wy, 44 * k, 34 * k, 0xc42b1c); txt(bx + 18 * k, wy + 9 * k, "X", 0xffffff); hit(W_CLOSE, bx, wy, 44 * k, 34 * k);
+	if (ventana_puede()) { bx -= 44 * k; rect(bx, wy, 44 * k, 34 * k, 0x334155); rect(bx + 15 * k, wy + 17 * k, 14 * k, 2 * k, 0xffffff); hit(W_MIN, bx, wy, 44 * k, 34 * k); }
 }
 static void line(u32 row, const char *t, u32 c) { txtn(wx + 20 * k_, wy + 48 * k_ + row * 20 * k_, t, (ww - 40 * k_) / (8 * k_), c); }
 static void win_open(void) {
@@ -279,6 +320,8 @@ static u32 event(void) {
 		if (nx != pxx || ny != pyy) { ptr_hide(); pxx = nx; pyy = ny; ptr_show(); }
 		if (pressed) for (u32 i = NH; i-- > 0;) if (pxx >= HT[i].x && pxx < HT[i].x + HT[i].w && pyy >= HT[i].y && pyy < HT[i].y + HT[i].h) {
 			u64 now = K->ticks(); u32 id = HT[i].id, twice = id == last_id && now - last_click < 450; last_id = twice ? ~0u : id; last_click = now;
+			if (id == W_CLOSE) return 0x01;
+			if (id == W_MIN) { ptr_hide(); ventana_minimizar(); ptr_show(); last_id = ~0u; return 0; }
 			return (twice ? TWICE : CLICK) + id;
 		}
 		if (K->ticks() - t0 >= 250) return 0;
@@ -367,7 +410,7 @@ static void t_captura(void) {
 }
 
 /* ---- 3. Registros ---- */
-static u32 LI[MAX_FILES], NL;
+static u32 NL;
 static void reg_row(u32 i, char *o, u32 *c) { struct Ent *e = &E[LI[i]]; u32 k = cat0(o, 0, e->name, 160); while (k < 60) o[k++] = ' '; o[k] = 0; catsize(o, k, e->bytes, 160); (void)c; }
 static void t_registros(void) {
 	u32 sel = 0, top = 0;
@@ -430,7 +473,8 @@ static void t_disco(void) {
 	for (;;) {
 		if (again) {
 			again = 0; dir_snap(); NL = 0; used = 0; for (u32 i = 0; i < NE; i++) { LI[NL++] = i; used += E[i].bytes; }
-			for (u32 i = 1; i < NL; i++) { u32 v = LI[i], j = i; while (j && E[LI[j - 1]].bytes < E[v].bytes) { LI[j] = LI[j - 1]; j--; } LI[j] = v; }
+			u32 gap = 1; while (gap < NL / 3) gap = gap * 3 + 1;
+			for (; gap; gap /= 3) for (u32 i = gap; i < NL; i++) { u32 v = LI[i], j = i; while (j >= gap && E[LI[j - gap]].bytes < E[v].bytes) { LI[j] = LI[j - gap]; j -= gap; } LI[j] = v; }
 			whole = D ? D->sectors * 512 : 0; if (sel >= NL) sel = NL ? NL - 1 : 0; if (top > sel) top = sel;
 		}
 		frame("Disco");
@@ -536,6 +580,6 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (word(&a, "servicio")) tool = t_servicio; else if (word(&a, "captura")) tool = t_captura; else if (word(&a, "registros")) tool = t_registros;
 	else if (word(&a, "tareas")) tool = t_tareas; else if (word(&a, "disco")) tool = t_disco; else if (word(&a, "copias")) tool = t_copias; else if (word(&a, "red")) tool = t_red;
 	if (!tool) { k->print("Uso: util servicio|captura|registros|tareas|disco|copias|red\n"); return 0; }
-	win_open(); tool(); win_close();
+	win_open(); tool(); win_close(); snap_free();
 	return 0;
 }

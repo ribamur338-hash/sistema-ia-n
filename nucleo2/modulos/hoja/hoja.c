@@ -237,9 +237,11 @@ static int visible(u32 r,u32 c){return r>=H->top&&r<H->top+X->vr&&c>=H->left&&c<
 static void paint_top(void){
  struct Ctx *x=X;u32 k=x->k;fb_fill(0,0,x->W,x->tb,BAR);
  char t[96];t[0]=0;scat(t,idioma_tr(K,"Hoja de c\240lculo"),96);scat(t," - ",96);scat(t,H->name[0]?H->name:idioma_tr(K,"sin nombre"),96);if(H->dirty)scat(t," *",96);
- draw_text(10*k,6*k,x->W-60*k,t,TXT);
+ draw_text(10*k,6*k,x->W-90*k,t,TXT);
  /* The close button. */
  u32 cx=x->W-30*k,cy=4*k,d=20*k;fb_fill(cx,cy,d,d,0x2a1a24u);for(u32 i=3*k;i<d-3*k;i++){fb_fill(cx+i,cy+i,k+1,k+1,0xffc8c8u);fb_fill(cx+d-1-i,cy+i,k+1,k+1,0xffc8c8u);}
+ /* 2026-12-18: "-", to minimise (include/minimo.h). */
+ if(ventana_puede()){cx-=26*k;fb_fill(cx,cy,d,d,0x2a3448u);fb_fill(cx+4*k,cy+d/2-k,d-8*k,2*k,0xffffffu);}
 }
 static void paint_formula(void){
  struct Ctx *x=X;u32 k=x->k,y=x->tb;fb_fill(0,y,x->W,x->fb,0x0e1730u);
@@ -344,8 +346,8 @@ static void save(void){
 static void clear_sheet(void){for(u32 r=0;r<NR;r++)for(u32 c=0;c<NC;c++)H->cell[r][c][0]=0;H->r=H->c=H->top=H->left=0;H->dirty=0;}
 static int load(const char *name){
  struct Ctx *x=X;char p[96];path(p,name,".hoja");if(!disk_open())return 0;
- u32 i=0;for(;i<MAX_FILES;i++)if(disco->dir[i].used&&same(disco->dir[i].name,p))break;
- if(i==MAX_FILES){disco->cerrar();x->msgbuf[0]=0;scat(x->msgbuf,idioma_tr(K,"No existe "),120);scat(x->msgbuf,p,120);say(x->msgbuf);return 0;}
+ u32 i=0;for(;i<disco->total;i++)if(disco->dir[i].used&&same(disco->dir[i].name,p))break;
+ if(i==disco->total){disco->cerrar();x->msgbuf[0]=0;scat(x->msgbuf,idioma_tr(K,"No existe "),120);scat(x->msgbuf,p,120);say(x->msgbuf);return 0;}
  u64 bytes=disco->dir[i].bytes,lba=disco->dir[i].lba;if(bytes>2*1024*1024){disco->cerrar();say("Archivo demasiado grande");return 0;}
  u64 sec=(bytes+511)/512,pages=(sec*512+4095)/4096+1;u8 *b=K->alloc(pages);if(!b){disco->cerrar();say("Sin memoria para abrir");return 0;}
  int ok=1;for(u64 s=0;s<sec&&ok;s+=256){u32 c=(u32)(sec-s>256?256:sec-s);ok=disco->leer(lba+s,b+s*512,c);}
@@ -474,6 +476,7 @@ static u32 mouse(void){
  u32 b=raton->buttons,pressed=b&~x->buttons&1;x->buttons=b;if(!pressed)return 0;
  u32 k=x->k;clear_msg();
  if(x->py<x->tb&&x->px>=x->W-30*k)return 1;                                 /* the close button */
+ if(x->py<x->tb&&x->px>=x->W-56*k&&ventana_puede()){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(x->py>=x->tb&&x->py<x->tb+x->fb&&!x->prompt){if(!x->editing)edit_start(1);return 0;}
  u32 top=x->gy+x->hh;
  if(x->px>=x->lw&&x->py>=top&&x->py<x->H-x->sh){

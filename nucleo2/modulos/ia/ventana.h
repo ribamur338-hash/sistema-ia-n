@@ -213,11 +213,14 @@ static void w_input(const char *q,u32 n){
  w_rect(0,y,V->width,W_IH,W_BG);w_round((s32)(12*s),(s32)(y+3*s),V->width-24*s,W_IH-6*s,W_LINE,(s32)y,(s32)(y+W_IH));w_round((s32)(13*s),(s32)(y+4*s),V->width-26*s,W_IH-8*s,W_BOX,(s32)y,(s32)(y+W_IH));
  u32 ty=y+(W_IH-16*s)/2;w_str(22*s,ty,q+from,W_TEXTC,W_BOX,cols);w_rect(22*s+shown*8*s,ty+13*s,8*s,2*s,W_LINE);w_ptr_show();
 }
+/* 2026-12-18: "-" in the Asistente of the lamas: the window goes away with its conversation and what was being
+ * typed kept ("ia.minimizada"), and comes back the same from their footer or the same option. */
+static u32 w_lama,w_guardada,w_qn;static char w_q[204];
 static void w_frame(void){
  if(S->wmode)return;
  u32 s=W_S,W=V->width;char t[140];u32 k=fmt_s(t,0,idioma_tr(K,"Asistente"));if(any_loaded()){const char *mn=S->loaded?S->name:S->code_name;k=fmt_s(t,k,"  -  ");for(u32 i=0;i<95&&mn[i];i++)t[k++]=mn[i];}t[k]=0;
  w_ptr_hide();w_rect(0,0,W,V->height,W_BG);w_rect(0,0,W,W_TH,W_BAR);w_rect(0,W_TH-s,W,s,W_LINE);
- w_str(14*s,(W_TH-16*s)/2,t,W_LINE,W_BAR,(W-80*s)/(8*s));w_rect(W-44*s,0,44*s,W_TH-s,W_CLOSE);w_cell(W-26*s,(W_TH-16*s)/2,'X',w_pack(0xffffff),w_pack(W_CLOSE));w_ptr_show();
+ w_str(14*s,(W_TH-16*s)/2,t,W_LINE,W_BAR,(W-120*s)/(8*s));w_rect(W-44*s,0,44*s,W_TH-s,W_CLOSE);if(w_lama)w_rect(W-72*s,W_TH/2,12*s,2*s,0xffffffu);w_cell(W-26*s,(W_TH-16*s)/2,'X',w_pack(0xffffff),w_pack(W_CLOSE));w_ptr_show();
 }
 /* Spanish layout, as the console's: scan code to code page 437. */
 static const u8 W_KEY[2][0x36]={
@@ -256,6 +259,7 @@ static int w_mouse(void){
   /* A click on the bubble's bar moves one page: above the middle back, below it forward. */
   else if(S->wtotal>S->wrows&&p->x>=S->wx1-14*s&&p->x<S->wx1&&p->y>=S->wy0&&p->y<S->wy1){if(p->y<(S->wy0+S->wy1)/2)S->wscroll+=S->wrows;else S->wscroll=S->wscroll>S->wrows?S->wscroll-S->wrows:0;sc_panel();}}
   return 0;}
+ if(down&&w_lama&&p->y<W_TH&&p->x>=V->width-88*W_S&&p->x<V->width-44*W_S){w_guardada=1;return 1;}
  return down&&p->y<W_TH&&p->x>=V->width-44*W_S;
 }
 static void w_ready(void){
@@ -279,7 +283,7 @@ enum {WIN_CONSOLE,WIN_LAMA,WIN_INICIO};
 static void after_launch(void); /* ia/herramientas.h */
 static void win_run(u32 from){
  if(!w_memory()){text("IA: sin pantalla grafica o sin memoria\n");return;}
- S->silent=1;S->wbig=0;S->whide=0;S->wstat[0]=0;S->wlen=0;S->wscroll=0;S->last_gen=S->last_read=0;
+ S->silent=1;S->wbig=0;S->whide=0;S->wstat[0]=0;u32 back=from==WIN_LAMA&&w_guardada;w_lama=from==WIN_LAMA;w_guardada=0;LET_IN(K->publish("ia.minimizada",0));if(!back)S->wlen=0;S->wscroll=0;S->last_gen=S->last_read=0;
  struct WinPtr *p=WP;memset(p,0,sizeof(*p));p->x=MOUSE&&MOUSE->ready?(u32)MOUSE->x:V->width/2;p->y=MOUSE&&MOUSE->ready?(u32)MOUSE->y:V->height/2;p->buttons=MOUSE?MOUSE->buttons:0;
  scan_drop();S->wtecla=0;tecla_nueva();
  /* From Inicio the screen is the picture: the interface has just drawn it with its box empty. */
@@ -288,7 +292,7 @@ static void win_run(u32 from){
  if(S->wmode)move(S->wpicture,S->wsaved,(u64)V->pitch*V->height);
  w_frame();w_input("",0);w_status("");
  calibrate();w_frame();w_input("",0);w_paint_text();w_ready();
- char q[204];u32 n=0,shift=0,dead=0;u8 fkey=0;u64 seen=0;
+ char q[204];u32 n=0,shift=0,dead=0;if(back){n=w_qn;move(q,w_q,sizeof(q));w_input(q,n);}u8 fkey=0;u64 seen=0;
  /* Sent from the Inicio box: the question is already asked. */
  if(from==WIN_INICIO&&any_loaded()){u32 k=0;for(;k<200&&SRV.pregunta[k];k++)q[k]=SRV.pregunta[k];q[k]=0;SRV.pregunta[0]=0;if(k)w_ask(q);q[0]=0;scan_drop();}
  for(;;){
@@ -319,6 +323,7 @@ static void win_run(u32 from){
   if(leave)break;
   LET_IN(__asm__ volatile("hlt"));
  }
+ if(w_guardada){w_qn=n;q[n]=0;move(w_q,q,sizeof(q));LET_IN(K->publish("ia.minimizada",1));}w_lama=0;
  w_screen(1);S->wmode=0;S->silent=0;keys_forget();
  /* Which function key closed it (set 1): the caller acts on it (F4 opens the lamas). A program the AI was
   * asked to open opens now (ia/herramientas.h, after_launch). */

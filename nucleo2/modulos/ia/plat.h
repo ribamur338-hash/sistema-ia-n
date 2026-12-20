@@ -87,7 +87,7 @@ static void disk_close(struct Disk *d){(void)d;if(DS)DS->cerrar();}
 static int super_ok(struct Disk *d){(void)d;return 1;}
 static int dir_load(struct Disk *d){(void)d;return 1;}
 #define DIR (DS->dir)
-static u32 dir_find(const char *n){for(u32 i=0;i<MAX_FILES;i++)if(DIR[i].used&&same(DIR[i].name,n))return i;return MAX_FILES;}
+static u32 dir_find(const char *n){return DS->buscar(n);}
 /* Reads only: writes are whole files (file_put). data is BUF or below 4 GiB. */
 static int blk(struct Disk *d,void *data,u64 lba,u32 count,u32 write){(void)d;if(write)return 0;return DS->leer(lba,data,count);}
 /* A whole file: a new copy, then its directory entry (DISCO.MOD), from BUF. */

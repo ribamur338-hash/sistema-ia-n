@@ -122,8 +122,8 @@ static u32 tool_guardar(const char *name,const u8 *t,u32 tn,char *o){
  u32 k=0;
  if(super_ok(&d)&&dir_load(&d)){
   /* Never over an existing document: a number is added to the name. */
-  for(u32 i=2;dir_find(n)!=MAX_FILES&&i<10;i++){u32 b=nl-4;n[b]='-';n[b+1]=(char)('0'+i);n[b+2]=0;fmt_s(n,b+2,".txt");n[b+6]=0;}
-  if(dir_find(n)!=MAX_FILES)k=fmt_s(o,0,"Error: ya existen documentos con ese nombre");
+  for(u32 i=2;dir_find(n)!=DISCO_NADA&&i<10;i++){u32 b=nl-4;n[b]='-';n[b+1]=(char)('0'+i);n[b+2]=0;fmt_s(n,b+2,".txt");n[b+6]=0;}
+  if(dir_find(n)!=DISCO_NADA)k=fmt_s(o,0,"Error: ya existen documentos con ese nombre");
   else if(file_put(&d,n,buf,m)){k=fmt_s(o,0,"Guardado como ");k=fmt_s(o,k,n);k=fmt_s(o,k,": el usuario puede abrirlo con el editor de texto");}
   else k=fmt_s(o,0,"Error: no se ha podido guardar");
  }else k=fmt_s(o,0,"Error: disco de datos sin formato");
@@ -133,13 +133,13 @@ static u32 tool_leer(const char *name,char *o,u32 cap){
  char n[100];if(!tool_name(name,n))return fmt_s(o,0,"Error: falta el nombre");
  struct Disk d;if(!disk_open(&d))return fmt_s(o,0,"Error: no se puede abrir el disco");u32 k=0;
  if(super_ok(&d)&&dir_load(&d)){u32 e=dir_find(n);
-  if(e==MAX_FILES)k=fmt_s(o,0,"Error: no existe ese documento");
+  if(e==DISCO_NADA)k=fmt_s(o,0,"Error: no existe ese documento");
   else{u64 b=DIR[e].bytes;if(b>WEB_BODY_BYTES)b=WEB_BODY_BYTES;if(file_get(&d,e,S->web,b)){u32 lim=cap-8;for(u64 i=0;i<b&&k+3<lim;i++)k+=u8_put(o+k,S->web[i]);if(b&&k+3>=lim)k=fmt_s(o,k,"...");}else k=fmt_s(o,0,"Error de lectura");}}
  disk_close(&d);return k;
 }
 static u32 tool_listar(char *o,u32 cap){
  struct Disk d;if(!disk_open(&d))return fmt_s(o,0,"Error: no se puede abrir el disco");u32 k=0,n=0;
- if(super_ok(&d)&&dir_load(&d))for(u32 i=0;i<MAX_FILES&&k+100<cap;i++)if(DIR[i].used&&has_prefix(DIR[i].name,TOOL_FOLDER)){const char *s=DIR[i].name+11;while(*s&&k+4<cap)k+=u8_put(o+k,(u8)*s++);o[k++]='\n';n++;}
+ if(super_ok(&d)&&dir_load(&d))for(u32 i=0;i<DS->total&&k+100<cap;i++)if(DIR[i].used&&has_prefix(DIR[i].name,TOOL_FOLDER)){const char *s=DIR[i].name+11;while(*s&&k+4<cap)k+=u8_put(o+k,(u8)*s++);o[k++]='\n';n++;}
  disk_close(&d);if(!n)k=fmt_s(o,0,"No hay documentos");return k;
 }
 static u32 tool_fecha(char *o){
@@ -201,7 +201,7 @@ static u32 tool_estado(char *o,u32 cap){
  static const char nic[5][20]={"inactiva","no disponible","activa","detenida","en error"};const struct Tarjeta *tj=(const struct Tarjeta *)K->find("tarjeta");const struct Red *rd=(const struct Red *)K->find("red");
  k=fmt_s(o,k,"Tarjeta de red ");if(!tj||tj->magic!=TARJETA_MAGIC)k=fmt_s(o,k,"sin controlador");else{k=fmt_s(o,k,tj->state<5?nic[tj->state]:"desconocida");k=fmt_s(o,k,tj->link?", con cable conectado":", sin enlace (cable)");if(tj->error){k=fmt_s(o,k,", error ");k=fmt(o,k,tj->error);}}
  k=fmt_s(o,k,". ");if(rd&&rd->magic==RED_MAGIC){k=fmt_s(o,k,"IP ");k=ip_put(o,k,rd->ip);k=fmt_s(o,k,", puerta de enlace ");k=ip_put(o,k,rd->gateway);k=fmt_s(o,k,". ");}else k=fmt_s(o,k,"Sin direccion IP configurada. ");
- struct Disk d;if(disk_open(&d)){if(super_ok(&d)&&dir_load(&d)){u64 used=0;u32 files=0;for(u32 i=0;i<MAX_FILES;i++)if(DIR[i].used){used+=DIR[i].bytes;files++;}
+ struct Disk d;if(disk_open(&d)){if(super_ok(&d)&&dir_load(&d)){u64 used=0;u32 files=0;for(u32 i=0;i<DS->total;i++)if(DIR[i].used){used+=DIR[i].bytes;files++;}
    k=fmt_s(o,k,"Disco de datos: ");k=fmt(o,k,(d.sectors-DATA_LBA)*512/1000000000ull);k=fmt_s(o,k," GB, ");k=fmt(o,k,files);k=fmt_s(o,k," archivos que ocupan ");k=fmt(o,k,used>>20);k=fmt_s(o,k," MB. ");}disk_close(&d);}
  const struct BootInfo *bi=K->boot_info();
  if(bi->pack){const u8 *p=(const u8 *)bi->pack;u32 count=*(const u32 *)(p+16);if(count<=64){k=fmt_s(o,k,"Modulos: ");for(u32 i=0;i<count&&k+20<cap;i++){const char *nm=(const char *)(p+64+i*20);for(u32 j=0;j<12&&nm[j];j++)o[k++]=nm[j];o[k++]=i+1<count?',':'.';o[k++]=' ';}}}
@@ -214,7 +214,7 @@ static u32 tool_buscar(const u8 *w,u32 wn,char *o,u32 cap){
  /* The disk keeps Latin-1: the word too. */
  for(u32 i=0;i<wn&&ln<99;i++){u8 c=w[i];if(c==0xc2||c==0xc3){if(i+1<wn){lw[ln++]=(u8)(((c&3)<<6)|(w[i+1]&0x3f));i++;}}else lw[ln++]=c;}
  struct Disk d;if(!disk_open(&d))return fmt_s(o,0,"Error: no se puede abrir el disco");u32 k=0,found=0;
- if(super_ok(&d)&&dir_load(&d))for(u32 i=0;i<MAX_FILES&&found<20&&k+120<cap;i++){if(!DIR[i].used)continue;u32 nl=0;while(nl<96&&DIR[i].name[nl])nl++;
+ if(super_ok(&d)&&dir_load(&d))for(u32 i=0;i<DS->total&&found<20&&k+120<cap;i++){if(!DIR[i].used)continue;u32 nl=0;while(nl<96&&DIR[i].name[nl])nl++;
   int hit=has_ci((const u8 *)DIR[i].name,nl,lw,ln),inside=0;
   if(!hit&&nl>4&&DIR[i].name[nl-4]=='.'&&(DIR[i].name[nl-3]|32)=='t'&&DIR[i].bytes&&DIR[i].bytes<=262144&&file_get(&d,i,S->web,DIR[i].bytes))inside=hit=has_ci(S->web,(u32)DIR[i].bytes,lw,ln);
   if(hit){for(u32 j=0;j<nl;j++)k+=u8_put(o+k,(u8)DIR[i].name[j]);k=fmt_s(o,k,inside?" (dentro del texto)\n":"\n");found++;}}

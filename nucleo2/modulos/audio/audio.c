@@ -238,7 +238,7 @@ static void play_task(void *arg) {
 	u8 *file = 0; u64 pages = 0;
 	D = disco();
 	if (!D || !D->abrir()) { fail("No se abre el disco de datos"); playing = 0; return; }
-	int e = -1; for (u32 i = 0; i < MAX_FILES; i++) { if (!D->dir[i].used) continue; const char *a = D->dir[i].name, *b = play_name; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
+	int e = -1; for (u32 i = 0; i < D->total; i++) { if (!D->dir[i].used) continue; const char *a = D->dir[i].name, *b = play_name; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
 	if (e < 0) { fail("No existe ese archivo de sonido"); D->cerrar(); playing = 0; return; }
 	u64 bytes = D->dir[e].bytes, lba = D->dir[e].lba; pages = (bytes + 4095) / 4096 + 1;
 	file = K->alloc(pages);

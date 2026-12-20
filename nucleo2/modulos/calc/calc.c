@@ -33,6 +33,7 @@ enum {K_0,K_1,K_2,K_3,K_4,K_5,K_6,K_7,K_8,K_9,K_DOT,K_ADD,K_SUB,K_MUL,K_DIV,K_EQ
 enum {KIND_NUM,KIND_FN,KIND_OP,KIND_CLR,KIND_EQ};
 #define KEYS 24u
 #define HOVER_CLOSE 100u
+#define HOVER_MIN 101u
 #define NO_KEY 255u
 struct Ctx {
  u32 s,ox,oy,rw,rh,m,pw,ph,bytes;
@@ -446,6 +447,16 @@ static void paint_key(u32 i){
  draw_text(x+(w-tw)/2,y+(h-th)/2+(down?S_:0),k->label,unit,rad,label,0,0);
  tile_end();
 }
+/* 2026-12-18: "-", to minimise (include/minimo.h). */
+static s32 min_x(void){return close_x()-30*S_;}
+static void paint_min(void){
+ if(!ventana_puede())return;
+ s32 x=min_x(),y=close_y(),d=CLOSE_D*S_;int on=CTX->hover==HOVER_MIN;
+ tile_begin((u32)x,(u32)y,(u32)d,(u32)d);
+ rr_fill(x,y,d,d,d/2,0xffffffu,0xffffffu,on?90:20);
+ rr_fill(x+d*3/10,y+d/2-S_,d-2*(d*3/10),2*S_,0,on?0xffffffu:0xc8d6eeu,on?0xffffffu:0xc8d6eeu,255);
+ tile_end();
+}
 static void paint_close(void){
  struct Ctx *c=CTX;s32 x=close_x(),y=close_y(),d=CLOSE_D*S_;
  tile_begin((u32)x,(u32)y,(u32)d,(u32)d);
@@ -453,6 +464,7 @@ static void paint_close(void){
  if(on)rr_fill(x,y,d,d,d/2,0xf0524bu,0xc42b1cu,255);else rr_fill(x,y,d,d,d/2,0xffffffu,0xffffffu,20);
  s32 unit=20*S_;draw_glyph((x+(d-6*unit/16)/2)*16,(y+(d-10*unit/16)/2)*16,5,unit,9*S_,on?0xffffffu:0xc8d6ee,0,0);
  tile_end();
+ paint_min();
 }
 static void paint_display(void){
  struct Ctx *c=CTX;s32 px=panel_x(),py=panel_y(),x=px+KEY_X*S_,y=py+WELL_Y*S_,w=(s32)c->pw-2*KEY_X*S_,h=WELL_H*S_;
@@ -518,10 +530,11 @@ static u32 hit(u32 fx,u32 fy){
  struct Ctx *c=CTX;if(fx<c->ox||fy<c->oy)return NO_KEY;s32 x=(s32)(fx-c->ox),y=(s32)(fy-c->oy);
  s32 cx=close_x(),cy=close_y(),d=CLOSE_D*S_;
  if(x>=cx&&x<cx+d&&y>=cy&&y<cy+d)return HOVER_CLOSE;
+ if(x>=min_x()&&x<min_x()+d&&y>=cy&&y<cy+d&&ventana_puede())return HOVER_MIN;
  for(u32 i=0;i<KEY_COUNT;i++){const struct KeyDef *k=&KEYDEF[i];s32 kx=key_x(k),ky=key_y(k);if(x>=kx&&x<kx+key_w(k)&&y>=ky&&y<ky+KEY_H*S_)return i;}
  return NO_KEY;
 }
-static void paint_slot(u32 i){if(i==HOVER_CLOSE)paint_close();else if(i!=NO_KEY)paint_key(i);}
+static void paint_slot(u32 i){if(i==HOVER_CLOSE)paint_close();else if(i==HOVER_MIN)paint_min();else if(i!=NO_KEY)paint_key(i);}
 static int mouse(void){
  struct Ctx *x=CTX;u32 nx=(u32)raton->x,ny=(u32)raton->y;
  if(nx!=x->px||ny!=x->py){
@@ -531,6 +544,7 @@ static int mouse(void){
  u32 b=raton->buttons,pressed=b&~x->buttons&1;x->buttons=b;if(!pressed)return 0;
  u32 h=hit(x->px,x->py);
  if(h==HOVER_CLOSE){x->closing=1;return 1;}
+ if(h==HOVER_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h!=NO_KEY)do_key(KEYDEF[h].code);
  /* A click outside the window closes it, as a menu does; it is what lets the system go on. */
  else if(x->px<x->ox+x->m||x->py<x->oy+x->m||x->px>=x->ox+x->m+x->pw||x->py>=x->oy+x->m+x->ph)return 1;

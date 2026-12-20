@@ -283,9 +283,9 @@ static void code_off(void){
 static void code_load(void){
  if(S->code_loaded)return;
  struct Disk d;why("no se abre el disco de datos",0);if(!disk_open(&d))return;char name[96];u32 n=0;
- {u32 c=dir_find(CODE_CONFIG);if(c!=MAX_FILES&&DIR[c].bytes&&blk(&d,BUF,DIR[c].lba,1,0))while(n<95&&n<DIR[c].bytes&&BUF[n]>32&&BUF[n]<127){name[n]=(char)BUF[n];n++;}}
+ {u32 c=dir_find(CODE_CONFIG);if(c!=DISCO_NADA&&DIR[c].bytes&&blk(&d,BUF,DIR[c].lba,1,0))while(n<95&&n<DIR[c].bytes&&BUF[n]>32&&BUF[n]<127){name[n]=(char)BUF[n];n++;}}
  if(!n){const char *def=CODE_DEFAULT;while(def[n]){name[n]=def[n];n++;}}name[n]=0;
- u32 k=dir_find(name);if(k==MAX_FILES||(S->loaded&&same(name,S->name))){why(k==MAX_FILES?"no existe en el disco ":"es el mismo que el principal: ",name);disk_close(&d);return;}
+ u32 k=dir_find(name);if(k==DISCO_NADA||(S->loaded&&same(name,S->name))){why(k==DISCO_NADA?"no existe en el disco ":"es el mismo que el principal: ",name);disk_close(&d);return;}
  u64 bytes=DIR[k].bytes,lba=DIR[k].lba;u8 *file=reg_open(&reg[1],bytes);
  if(!file){char m[96];u32 q=fmt_s(m,0,"no cabe en la memoria: necesita ");q=fmt(m,q,bytes>>20);q=fmt_s(m,q," MiB seguidos, y lo que anade el motor");m[q]=0;why(m,0);text("IA: el modelo de programacion no cabe en la memoria\n");disk_close(&d);return;}
  text("IA: leyendo el modelo de programacion ");text(name);const u32 per=BUF_BYTES/512;u32 shown=0;char msg[140];
@@ -312,7 +312,7 @@ __attribute__((noinline,force_align_arg_pointer)) static void code_on(void){code
 /* remember: the name goes to ia.cfg, so the next boot loads the same model. */
 static int cmd_load(const char *name,int remember){
  struct Disk d;if(!disk_open(&d)){text("IA: no se encuentra el disco de datos\n");return 0;}
- u32 k=dir_find(name);if(k==MAX_FILES){text("IA: no existe ");text(name);put('\n');disk_close(&d);return 0;}
+ u32 k=dir_find(name);if(k==DISCO_NADA){text("IA: no existe ");text(name);put('\n');disk_close(&d);return 0;}
  u64 bytes=DIR[k].bytes,lba=DIR[k].lba;main_off();
  u8 *file=reg_open(&reg[0],bytes);if(!file){text("IA: no cabe en la memoria (");size(bytes);text(")\n");disk_close(&d);return 0;}
  calibrate();text("IA: leyendo ");text(name);text(" (");size(bytes);text(")");u64 t0=tsc(),step=bytes/20+1,next=step;
@@ -384,7 +384,7 @@ static u64 cmd_on(u32 which){
   char name[96],msg[200];u32 n=0,k;struct Disk d;
   if(!disk_open(&d)){status_line("No se encuentra el disco de datos: la IA no se ha encendido.");SRV.cargando=0;return 0;}
   {u32 e=dir_find(IA_CONFIG);
-   if(e!=MAX_FILES&&DIR[e].bytes&&blk(&d,BUF,DIR[e].lba,1,0))while(n<95&&n<DIR[e].bytes&&BUF[n]>32&&BUF[n]<127){name[n]=(char)BUF[n];n++;}}
+   if(e!=DISCO_NADA&&DIR[e].bytes&&blk(&d,BUF,DIR[e].lba,1,0))while(n<95&&n<DIR[e].bytes&&BUF[n]>32&&BUF[n]<127){name[n]=(char)BUF[n];n++;}}
   disk_close(&d);
   if(!n){const char *def=IA_DEFAULT_MODEL;while(def[n]){name[n]=def[n];n++;}}name[n]=0;
   k=fmt_s(msg,0,"Cargando la IA (");k=fmt_s(msg,k,name);k=fmt_s(msg,k,")...");msg[k]=0;status_line(msg);
@@ -423,7 +423,7 @@ static void kv_name(char *o){const char *n=S->cur==&S->mc?S->code_name:S->name;u
 static u64 kv_hash(const char *b){u64 h=1469598103934665603ull;for(;*b;b++){h^=(u8)*b;h*=1099511628211ull;}return h;}
 static int kv_load(u64 hash){
  struct Model *m=S->cur;u64 fb=m==&S->mc?S->code_bytes:S->file_bytes;u32 kv=m->heads_kv*m->dim;char name[100];kv_name(name);
- struct Disk d;if(!disk_open(&d))return 0;u32 e=dir_find(name);if(e==MAX_FILES||!blk(&d,BUF,DIR[e].lba,1,0)){disk_close(&d);return 0;}
+ struct Disk d;if(!disk_open(&d))return 0;u32 e=dir_find(name);if(e==DISCO_NADA||!blk(&d,BUF,DIR[e].lba,1,0)){disk_close(&d);return 0;}
  struct KvHead hd;move(&hd,BUF,sizeof(hd));
  u64 per=(u64)hd.pos*kv*4;
  if(hd.magic!=KV_MAGIC||hd.hash!=hash||hd.file_bytes!=fb||hd.layers!=m->layers||hd.kv!=kv||!hd.pos||hd.pos>m->n_ctx||DIR[e].bytes!=512+per*2*m->layers){disk_close(&d);return 0;}

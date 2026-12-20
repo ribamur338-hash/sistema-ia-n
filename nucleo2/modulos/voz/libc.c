@@ -128,9 +128,9 @@ static struct Disco *vdisk(void) { if (!VD) { VD = (struct Disco *)K->find("disc
 static void vname(const char *p, char *o) { u32 k = 0; const char *pre = "Voz/"; while (*pre) o[k++] = *pre++; while (p[0] == '.' && p[1] == '/') p += 2; while (*p && k < 94) { if (*p == '\\') o[k++] = '/'; else if (*p == '/' && k && o[k - 1] == '/') {} else o[k++] = *p; p++; } o[k] = 0; }
 static int vfind(const char *p, u64 *lba, u64 *bytes) {
 	struct Disco *d = vdisk(); if (!d) return -1; char n[96]; vname(p, n);
-	for (u32 i = 0; i < MAX_FILES; i++) { const struct Entry *e = &d->dir[i]; if (!e->used) continue; const char *a = e->name, *b = n; while (*a && *a == *b) { a++; b++; } if (*a == *b) { *lba = e->lba; *bytes = e->bytes; return 1; } }
+	for (u32 i = 0; i < d->total; i++) { const struct Entry *e = &d->dir[i]; if (!e->used) continue; const char *a = e->name, *b = n; while (*a && *a == *b) { a++; b++; } if (*a == *b) { *lba = e->lba; *bytes = e->bytes; return 1; } }
 	u32 k = 0; while (n[k]) k++;
-	for (u32 i = 0; i < MAX_FILES; i++) { const struct Entry *e = &d->dir[i]; if (!e->used) continue; u32 j = 0; while (j < k && e->name[j] == n[j]) j++; if (j == k && e->name[k] == '/') return 2; }
+	for (u32 i = 0; i < d->total; i++) { const struct Entry *e = &d->dir[i]; if (!e->used) continue; u32 j = 0; while (j < k && e->name[j] == n[j]) j++; if (j == k && e->name[k] == '/') return 2; }
 	return 0;
 }
 void *fopen(const char *p, const char *m) {

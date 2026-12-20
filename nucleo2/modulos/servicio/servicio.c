@@ -107,7 +107,7 @@ static int es_idioma(const char *n) {
 	for (; *n; n++) if (*n == '/' || *n == '\\' || (n[0] == '.' && n[1] == '.')) return 0;
 	return 1;
 }
-static u32 dir_find(const char *n) { for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && same(D->dir[i].name, n)) return i; return MAX_FILES; }
+static u32 dir_find(const char *n) { return D->buscar(n); }
 /* "procesos" (2026-11-28): what PROCESOS.MOD shows, as text for the Lenovo: each module's CPU over one second,
  * its memory and tasks (kernel with k->procesos). */
 #include "../../include/procesos.h"
@@ -136,8 +136,8 @@ static void order_procs(void) {
 	text("Nucleo  CPU "); tenths((*pi->kernel - c0[32]) * 1000 / d); text(" %\n");
 }
 static void show_info(void) {
-	u32 files = 0; u64 used = 0; for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used) { files++; used += D->dir[i].bytes; }
-	text("Sistema IA N servicio 1 (nucleo2)\nDisco: "); size(D->sectors * 512); text("\nDatos: "); num(files); text(" archivos, "); size(used); text(" usados\nModulos:");
+	u64 used = 0; for (u32 i = 0; i < D->total; i++) if (D->dir[i].used) used += D->dir[i].bytes;
+	text("Sistema IA N servicio 1 (nucleo2)\nDisco: "); size(D->sectors * 512); text("\nDatos: "); size(used); text(" usados, "); size(D->libre() * 512); text(" libres\nModulos:");
 	const struct BootInfo *b = K->boot_info(); const u8 *p = (const u8 *)b->pack; u32 count = p ? *(const u32 *)(p + 16) : 0;
 	for (u32 i = 0; i < count && i < 64; i++) { char n[13]; for (u32 k = 0; k < 12; k++) n[k] = (char)p[64 + i * 20 + k]; n[12] = 0; put(' '); text(n); put('='); num(*(const u32 *)(p + 64 + i * 20 + 16)); }
 	text("\nReloj: "); num(K->ticks() / 1000); text(" s\n");
@@ -147,7 +147,7 @@ static void order_put(const char *a) {
 	if (!n || !bytes || *a) { text("ERROR: uso poner NOMBRE BYTES\n"); return; }
 	/* Only the waiting room and the translations may be replaced: nothing else the user keeps is overwritten from
 	 * here (user, 2026-12-08: "Service replaces only Idiomas", to update the texts of the screens). */
-	if (dir_find(name) != MAX_FILES && !same(name, ESPERA) && !es_idioma(name)) { text("ERROR: ya existe\n"); return; }
+	if (dir_find(name) != DISCO_NADA && !same(name, ESPERA) && !es_idioma(name)) { text("ERROR: ya existe\n"); return; }
 	u64 lba = D->reservar(bytes); if (!lba) { text("ERROR: disco lleno\n"); return; }
 	move(X.up_name, name, n + 1); X.up_lba = lba; X.up_bytes = bytes; X.up_done = 0; X.upload = 1; text("OK\n");
 }
@@ -167,8 +167,8 @@ static void order_end(void) {
 }
 /* Returns 0 when the reply already went out as raw bytes. */
 static int order_read(const char *a) {
-	char name[96]; u32 n = token(&a, name, sizeof(name)); u64 off = decimal(&a), len = decimal(&a); u32 k = n ? dir_find(name) : MAX_FILES;
-	if (k == MAX_FILES) { text("ERROR: no existe\n"); return 1; }
+	char name[96]; u32 n = token(&a, name, sizeof(name)); u64 off = decimal(&a), len = decimal(&a); u32 k = n ? dir_find(name) : DISCO_NADA;
+	if (k == DISCO_NADA) { text("ERROR: no existe\n"); return 1; }
 	if (off >= D->dir[k].bytes || !len || len > OUT_MAX - 512) { text("ERROR: rango\n"); return 1; }
 	if (len > D->dir[k].bytes - off) len = D->dir[k].bytes - off;
 	u32 skip = (u32)(off % 512), sectors = (u32)((skip + len + 511) / 512); X.capturing = 0;
@@ -178,7 +178,7 @@ static int order_read(const char *a) {
 /* "aplicar": the signed update by parts waiting in modulos.espera goes into the system area (DISCO.MOD checks
  * signature and version); "reiniciar" restarts after the reply has gone out. */
 static void order_apply(void) {
-	u32 k = dir_find(ESPERA); if (k == MAX_FILES) { text("ERROR: no hay nada en espera\n"); return; }
+	u32 k = dir_find(ESPERA); if (k == DISCO_NADA) { text("ERROR: no hay nada en espera\n"); return; }
 	u64 bytes = D->dir[k].bytes, pages = (bytes + 511 + 4095) / 4096;
 	if (D->version < 2 || !D->aplicar) { text("ERROR: DISCO.MOD antiguo\n"); return; }
 	if (bytes > (40ull << 20)) { text("ERROR: demasiado grande\n"); return; }
@@ -215,7 +215,7 @@ static void session(void) {
 		else {
 			char line[513]; move(line, BUF + 8, sz); line[sz] = 0; const char *a = line;
 			if (word(&a, "hola")) show_info();
-			else if (word(&a, "ls")) { u32 n = 0; for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used) { text(D->dir[i].name); put(' '); num(D->dir[i].bytes); put('\n'); n++; } if (!n) text("Sin archivos\n"); }
+			else if (word(&a, "ls")) { u32 n = 0; for (u32 i = 0; i < D->total; i++) if (D->dir[i].used) { text(D->dir[i].name); put(' '); num(D->dir[i].bytes); put('\n'); n++; } if (!n) text("Sin archivos\n"); }
 			else if (word(&a, "poner")) order_put(a);
 			else if (word(&a, "fin")) order_end();
 			else if (word(&a, "leer")) { if (!order_read(a)) continue; }
@@ -224,7 +224,7 @@ static void session(void) {
 			else if (word(&a, "procesos")) order_procs();
 			else if (word(&a, "contar")) {   /* 2026-11-28: how many files begin with that exact name, and their size; no list */
 				u32 n = 0, pl = 0; u64 b = 0; while (a[pl]) pl++;
-				for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used) { u32 j = 0; while (j < pl && D->dir[i].name[j] == a[j]) j++; if (j == pl) { n++; b += D->dir[i].bytes; } }
+				for (u32 i = 0; i < D->total; i++) if (D->dir[i].used) { u32 j = 0; while (j < pl && D->dir[i].name[j] == a[j]) j++; if (j == pl) { n++; b += D->dir[i].bytes; } }
 				text(a); text(": "); num(n); text(" archivos, "); size(b); put('\n');
 			}
 			else if (word(&a, "reiniciar")) { text("Reiniciando\n"); X.capturing = 0; reply(OUT, X.out); R->cerrar(X.sock); u64 t = K->ticks(); while (K->ticks() - t < 500) __asm__ volatile("hlt"); D->cerrar(); reboot(); }

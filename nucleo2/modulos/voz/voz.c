@@ -33,7 +33,7 @@ static int load_model(u32 mujer) {
 	struct Disco *d = (struct Disco *)K->find("disco"); if (!d) { K->run("disco", ""); d = (struct Disco *)K->find("disco"); }
 	if (!d || d->magic != DISCO_MAGIC || !d->abrir()) { put_err("No se abre el disco de datos"); return 0; }
 	const char *want = mujer ? "Voz/mujer.onnx" : "Voz/hombre.onnx"; int e = -1;
-	for (u32 i = 0; i < MAX_FILES; i++) { if (!d->dir[i].used) continue; const char *a = d->dir[i].name, *b = want; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
+	for (u32 i = 0; i < d->total; i++) { if (!d->dir[i].used) continue; const char *a = d->dir[i].name, *b = want; while (*a && *a == *b) { a++; b++; } if (*a == *b) { e = (int)i; break; } }
 	if (e < 0) { d->cerrar(); put_err(mujer ? "Falta Voz/mujer.onnx" : "Falta Voz/hombre.onnx"); return 0; }
 	u64 bytes = d->dir[e].bytes, lba = d->dir[e].lba, pages = (bytes + 4095) / 4096 + 1;
 	u8 *buf = K->alloc(pages); if (!buf) { d->cerrar(); put_err("La voz no cabe en la memoria"); return 0; }

@@ -49,7 +49,7 @@ static int disk_open(void) {
 	if (!disco) { K->run("disco", ""); disco = (struct Disco *)K->find("disco"); }
 	return disco && disco->magic == DISCO_MAGIC && disco->abrir();
 }
-static int find_entry(const char *full) { for (u32 i = 0; i < MAX_FILES; i++) if (disco->dir[i].used && same_ci(disco->dir[i].name, full)) return (int)i; return -1; }
+static int find_entry(const char *full) { for (u32 i = 0; i < disco->total; i++) if (disco->dir[i].used && same_ci(disco->dir[i].name, full)) return (int)i; return -1; }
 static int read_file(const char *full, uint8_t **data, uint64_t *bytes) {    /* disk already open */
 	int i = find_entry(full); if (i < 0) return 0;
 	u64 n = disco->dir[i].bytes, lba = disco->dir[i].lba, sec = (n + 511) / 512;
@@ -122,7 +122,7 @@ static int h_files(const char *pattern, void (*one)(void *, const char *, uint64
 	u32 cut = 0; for (u32 i = 0; full[i]; i++) if (full[i] == '/') cut = i + 1;
 	if (!disk_open()) return 0;
 	int any = 0;
-	for (u32 i = 0; i < MAX_FILES; i++) {
+	for (u32 i = 0; i < disco->total; i++) {
 		if (!disco->dir[i].used) continue;
 		const char *nm = disco->dir[i].name; u32 j = 0;
 		while (j < cut && lo((u8)nm[j]) == lo((u8)full[j])) j++;
@@ -188,6 +188,7 @@ struct QbVentanas {
 	volatile int z[QBV_MAX];               /* back to front */
 	struct QbWin w[QBV_MAX];
 	int (*abrir)(const char *args);        /* in the first copy: a new window running "qbasic sesion N ARGS" */
+	volatile u32 entera;                   /* the launcher put other things on the screen: send all of it once (2026-12-20) */
 };
 static struct QbVentanas *VS; static int slot = -1, was_mine = 1;
 static u32 *ult; static u64 ult_bytes; static int ult_w, ult_h;     /* this window's last picture */
@@ -377,26 +378,69 @@ static void bar_draw(u32 *d) {
 #define PTR_H 19
 static u32 under[PTR_W * PTR_H]; static int pt_x, pt_y, pt_on;
 static u32 ptr_shape(int x, int y) { if (y < 12) return x > y ? 0 : (x == 0 || x == y || y == 11) ? 1 : 2; if (y < PTR_H && x >= 3 && x <= 6) return (x == 3 || x == 6 || y == PTR_H - 1) ? 1 : 2; return 0; }
-static void ptr_hide(void) { if (!pt_on) return; for (int j = 0; j < PTR_H; j++) for (int i = 0; i < PTR_W; i++) if (ptr_shape(i, j)) px_set((u32)(pt_x + i), (u32)(pt_y + j), under[j * PTR_W + i]); pt_on = 0; }
 static void ptr_show(void) {
 	if (pt_on || !raton->ready || !mine()) return;
 	pt_x = raton->x; pt_y = raton->y;
 	for (int j = 0; j < PTR_H; j++) for (int i = 0; i < PTR_W; i++) { u32 k = ptr_shape(i, j); if (k) { under[j * PTR_W + i] = px_get((u32)(pt_x + i), (u32)(pt_y + j)); px_set((u32)(pt_x + i), (u32)(pt_y + j), k == 1 ? 0 : 0xFFFFFF); } }
 	pt_on = 1;
 }
+/* The pointer to where the mouse is now: what it leaves is put back and the new place drawn, never blank between */
+static void ptr_move(void) {
+	if (!pt_on) { ptr_show(); return; }
+	int nx = raton->x, ny = raton->y, ox = pt_x, oy = pt_y; u32 nu[PTR_W * PTR_H];
+	if (nx == ox && ny == oy) return;
+	for (int j = 0; j < PTR_H; j++) for (int i = 0; i < PTR_W; i++) {
+		if (!ptr_shape(i, j)) continue;
+		int a = nx + i - ox, b = ny + j - oy;
+		nu[j * PTR_W + i] = a >= 0 && b >= 0 && a < PTR_W && b < PTR_H && ptr_shape(a, b) ? under[b * PTR_W + a] : px_get((u32)(nx + i), (u32)(ny + j));
+	}
+	for (int j = 0; j < PTR_H; j++) for (int i = 0; i < PTR_W; i++) {
+		if (!ptr_shape(i, j)) continue;
+		int a = ox + i - nx, b = oy + j - ny;
+		if (!(a >= 0 && b >= 0 && a < PTR_W && b < PTR_H && ptr_shape(a, b))) px_set((u32)(ox + i), (u32)(oy + j), under[j * PTR_W + i]);
+	}
+	for (int j = 0; j < PTR_H; j++) for (int i = 0; i < PTR_W; i++) { u32 k = ptr_shape(i, j); if (k) { under[j * PTR_W + i] = nu[j * PTR_W + i]; px_set((u32)(nx + i), (u32)(ny + j), k == 1 ? 0 : 0xFFFFFF); } }
+	pt_x = nx; pt_y = ny;
+}
+/* Row y of the back buffer to the screen, from x0 to x1, with the pointer in it (2026-12-19: hiding it for each
+ * picture made it flicker) */
+static void fila(int y, int x0, int x1) {
+	volatile u32 *o = P.fb + (u64)y * P.stride; const u32 *s = bb + (u64)y * P.width;
+	int j = y - pt_y;
+	if (!pt_on || j < 0 || j >= PTR_H) { for (int x = x0; x < x1; x++) o[x] = s[x]; return; }
+	for (int x = x0; x < x1; x++) {
+		int i = x - pt_x; u32 k = i >= 0 && i < PTR_W ? ptr_shape(i, j) : 0;
+		if (k) { under[j * PTR_W + i] = s[x]; o[x] = k == 1 ? 0 : 0xFFFFFF; } else o[x] = s[x];
+	}
+}
+/* What the screen shows, to send only what is different (2026-12-20, user: with a second window the flicker of the
+ * 19th was back: the one behind asked for the whole screen ten times a second and it was all sent each time). */
+static u32 *sc, ent_vista; static int forzar = 1;
 static u64 composed_at;
+static void enviar(void) {
+	int todo = forzar || !sc || ent_vista != VS->entera; ent_vista = VS->entera; forzar = 0;
+	for (u32 y = 0; y < P.height; y++) {
+		const u32 *n = bb + (u64)y * P.width; u32 a = 0, b = P.width;
+		if (sc) {
+			u32 *o = sc + (u64)y * P.width;
+			if (!todo) { while (a < b && n[a] == o[a]) a++; if (a == b) continue; while (n[b - 1] == o[b - 1]) b--; }
+			for (u32 x = a; x < b; x++) o[x] = n[x];
+		}
+		fila((int)y, (int)a, (int)b);
+	}
+}
 static void componer(void) {                 /* the whole screen again (only the front window does it) */
 	if (!VS_on() || !mine()) return;
 	if (!bb) { bb = h_alloc((u64)P.width * P.height * 4); if (!bb) return; }
 	if (!xm) xm = h_alloc((u64)P.width * 4 + 4096);
+	if (!sc) { sc = h_alloc((u64)P.width * P.height * 4); forzar = 1; }
 	VS->sucio = 0; composed_at = K->ticks();
 	box(bb, 0, 0, (int)P.width, (int)P.height, 0x2B4560);
 	for (int j = 0; j < VS->nz; j++) { int i = VS->z[j]; if (VS->w[i].viva && !VS->w[i].min && i != VS->turno) frame_of(bb, i, 0); }
 	if (VS->turno >= 0 && !VS->w[VS->turno].min) frame_of(bb, VS->turno, 1);
 	bar_draw(bb);
-	ptr_hide();
-	for (u32 y = 0; y < P.height; y++) { volatile u32 *o = P.fb + (u64)y * P.stride; const u32 *s = bb + (u64)y * P.width; for (u32 x = 0; x < P.width; x++) o[x] = s[x]; }
-	ptr_show();
+	enviar();
+	ptr_move();
 }
 static void place_new(int i) {              /* a new window: three quarters of the screen, a step lower and to the right */
 	int w = (int)P.width * 62 / 100, ch = (w - 4) * 3 / 4, h = ch + (int)TB + 2, maxh = (int)(P.height - BAR) - 40;
@@ -429,7 +473,7 @@ static void minimise(int i) {
 static void mouse_pump(void) {
 	if (!VS_on() || !mine() || !raton->ready) return;
 	int mx = raton->x, my = raton->y; u32 b = raton->buttons;
-	if (mx != pt_x || my != pt_y) { ptr_hide(); ptr_show(); }
+	if (!pt_on || mx != pt_x || my != pt_y) ptr_move();
 	int press = (b & 1) && !(pb & 1);
 	if (!(b & 1)) { ide_press = 0; drag = -1; }
 	if (drag >= 0 && (b & 1)) {
@@ -457,7 +501,7 @@ static void h_present(const uint32_t *rgb, int w, int h);
 static void win_check(void) {               /* the screen came to this window: all drawn again, old keys out */
 	int m = mine();
 	if (!m && was_mine) pt_on = 0;            /* the pointer is the new front window's now */
-	if (m && !was_mine) { teclas_vaciar(); kh = kt = 0; kb.shift = kb.ctrl = kb.alt = kb.altgr = 0; pb = raton->buttons; ide_press = 0; drag = -1; was_mine = 1; componer(); }
+	if (m && !was_mine) { teclas_vaciar(); kh = kt = 0; kb.shift = kb.ctrl = kb.alt = kb.altgr = 0; pb = raton->buttons; ide_press = 0; drag = -1; was_mine = 1; forzar = 1; componer(); }
 	was_mine = m;
 	if (m) mouse_pump();
 }
@@ -506,8 +550,10 @@ static void set_title(const char *t) {
 }
 
 /* ---- The picture of this window ---- */
+static u8 cambia[1024]; static u64 entera_at;      /* the rows of the picture that changed; the last time all were sent */
 static void h_present(const uint32_t *rgb, int w, int h) {
 	if (!VS_on()) return;
+	int todo = w != ult_w || h != ult_h || h > (int)sizeof cambia || (const u32 *)rgb == ult;
 	u64 nb = (u64)w * (u64)h * 4;
 	if (nb != ult_bytes) {
 		u32 *n = h_alloc(nb); u32 *o = ult; u64 ob = ult_bytes;
@@ -515,22 +561,34 @@ static void h_present(const uint32_t *rgb, int w, int h) {
 		if (o) h_free(o, ob);
 	}
 	if (!ult) return;
-	if ((const u32 *)rgb != ult) for (u64 i = 0; i < nb / 4; i++) ult[i] = rgb[i];
+	int nuevo = todo || VS->w[slot].pic != ult;
+	if ((const u32 *)rgb != ult) for (int y = 0; y < h; y++) {
+		const u32 *s = rgb + (u64)y * (u32)w; u32 *d = ult + (u64)y * (u32)w, dif = 0;
+		for (int x = 0; x < w; x++) { dif |= d[x] ^ s[x]; d[x] = s[x]; }
+		if (h <= (int)sizeof cambia) cambia[y] = dif != 0;
+		if (dif) nuevo = 1;
+	}
 	ult_w = w; ult_h = h;
 	VS->w[slot].pw = w; VS->w[slot].ph = h; VS->w[slot].pic = ult;
-	if (!mine()) { VS->sucio = 1; pump(); return; }
+	if (!mine()) { if (nuevo && !VS->w[slot].min) VS->sucio = 1; pump(); return; }   /* behind: only if its picture changed */
 	if (VS->w[slot].min) return;
-	/* the front window: only its own place, straight on the screen */
-	if (!bb || VS->sucio) { componer(); pump(); return; }
+	/* the front window: only its own place, and of it only the rows that changed (2026-12-19); all of them once a
+	 * second, in case something else wrote on the screen */
+	if (!bb || !xm || VS->sucio) { componer(); pump(); return; }
 	int cx, cy, cw, ch; content(slot, &cx, &cy, &cw, &ch);
-	int over = pt_on && pt_x + PTR_W > cx && pt_x < cx + cw && pt_y + PTR_H > cy && pt_y < cy + ch;
-	if (over) ptr_hide();
-	blit(bb, slot);
+	if (K->ticks() - entera_at >= 1000) todo = 1;
+	if (todo) { entera_at = K->ticks(); blit(bb, slot); }
+	int x0 = cx < 0 ? 0 : cx, x1 = cx + cw > (int)P.width ? (int)P.width : cx + cw;
+	if (!todo) for (int x = x0; x < x1; x++) xm[x - cx] = (u32)((u64)(x - cx) * (u32)w / (u32)cw);
 	for (int y = cy < 0 ? 0 : cy; y < cy + ch && y < (int)P.height; y++) {
-		volatile u32 *o = P.fb + (u64)y * P.stride; const u32 *s = bb + (u64)y * P.width;
-		for (int x = cx < 0 ? 0 : cx; x < cx + cw && x < (int)P.width; x++) o[x] = s[x];
+		if (!todo) {
+			u32 sy = (u32)((u64)(y - cy) * (u32)h / (u32)ch); if (!cambia[sy]) continue;
+			const u32 *s = ult + (u64)sy * (u32)w; u32 *o = bb + (u64)y * P.width;
+			for (int x = x0; x < x1; x++) o[x] = s[xm[x - cx]];
+		}
+		if (sc) { const u32 *n = bb + (u64)y * P.width; u32 *o = sc + (u64)y * P.width; for (int x = x0; x < x1; x++) o[x] = n[x]; }
+		fila(y, x0, x1);
 	}
-	if (over) ptr_show();
 	pump();
 }
 static int h_mouse(int *x, int *y, int *w) {
@@ -645,6 +703,7 @@ static int h_window(int op, const char *arg) {
 		}
 		cat(a, &n, "sesion "); cat_num(a, &n, (u64)(slot < 0 ? 0 : slot)); cat(a, &n, " hijo "); cat_num(a, &n, (u64)depth + 1); cat(a, &n, " "); cat(a, &n, nm);
 		K->run("qbasic", a);
+		forzar = 1;
 		teclas_vaciar(); kh = kt = 0;       /* our keys again, and our picture (the child had the window) */
 		if (VS_on()) { VS->w[slot].pw = ult_w; VS->w[slot].ph = ult_h; VS->w[slot].pic = ult; VS->sucio = 1; }
 		return 0;
@@ -664,7 +723,7 @@ static u64 launcher(const struct Kapi *k, const char *a) {
 		v = k->alloc((sizeof(struct QbVentanas) + 4095) / 4096);
 		if (!v) { k->print("QBASIC: sin memoria\n"); return 1; }
 		v->magic = QBV_MAGIC; v->version = 2; v->turno = -1; v->abrir = lz_open;
-		VS = v; k->publish("qbasic.ventanas", (u64)v); k->keep();
+		VS = v; k->publish("qbasic.ventanas", (u64)v); k->publish("qbasic.vivas", (u64)&v->vivas); k->keep();   /* the lamas show it when minimised */
 	}
 	u64 sp = ((u64)P.width * P.height * 4 + 4095) / 4096;
 	u32 *saved = k->alloc(sp);
@@ -673,7 +732,7 @@ static u64 launcher(const struct Kapi *k, const char *a) {
 	if (v->vivas > 0 && !*a) {                  /* QBASIC was minimised: its windows come back */
 		int top = -1; for (int j = v->nz - 1; j >= 0; j--) if (v->w[v->z[j]].viva) { top = v->z[j]; break; }
 		for (int i = 0; i < QBV_MAX; i++) if (v->w[i].viva) v->w[i].min = 0;
-		v->sucio = 1; v->turno = top;
+		v->entera++; v->sucio = 1; v->turno = top;
 	} else r = v->abrir(a) >= 0 ? 0 : 1;
 	while (v->vivas > 0 && v->turno >= 0) k->dormir(30);
 	if (saved) { for (u32 y = 0; y < P.height; y++) for (u32 x = 0; x < P.width; x++) P.fb[(u64)y * P.stride + x] = saved[(u64)y * P.width + x]; k->free(saved, sp); }
@@ -727,6 +786,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	}
 	if (ult) { h_free(ult, ult_bytes); ult = 0; }
 	if (bb) { h_free(bb, (u64)P.width * P.height * 4); bb = 0; }
+	if (sc) { h_free(sc, (u64)P.width * P.height * 4); sc = 0; }
 	if (xm) { h_free(xm, (u64)P.width * 4 + 4096); xm = 0; }
 	k->free(stack, STACK_PAGES);
 	return result;

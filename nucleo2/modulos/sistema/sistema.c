@@ -71,8 +71,9 @@ static char foot[160];
 static void draw(void) {
 	u32 W = P.width, H = P.height, cols = (W - 28 * S1) / CW;
 	fill(0, 0, W, TH, C_BAR); fill(0, TH - S1, W, S1, C_LINE);
-	str(14 * S1, (TH - 16 * S1) / 2, title, C_LINE, C_BAR, cols - 6);
+	str(14 * S1, (TH - 16 * S1) / 2, title, C_LINE, C_BAR, cols - 12);
 	fill(W - 44 * S1, 0, 44 * S1, TH - S1, C_CLOSE); glyph(W - 26 * S1, (TH - 16 * S1) / 2, 'X', 0xffffff, C_CLOSE);
+	if (ventana_puede()) fill(W - 72 * S1, TH / 2, 12 * S1, 2 * S1, 0xffffff);   /* "-", to minimise (include/minimo.h) */
 	u32 y0 = TH + 4 * S1, R = rows();
 	if (sel < top) top = sel;
 	if (KIND[sel] == N_PICK && sel >= top + R) top = sel - R + 1;
@@ -134,9 +135,9 @@ static const char *pci_class(u32 cl) {
 static u32 ids_n, ids_id[IDS_MAX]; static char ids_name[IDS_MAX][64];
 static void ids_find(void) {
 	struct Disco *d = disco(); if (!d || !d->abrir()) return;
-	u32 e = MAX_FILES; const char *want = "Controladores/pci.ids";
-	for (u32 i = 0; i < MAX_FILES; i++) if (d->dir[i].used) { u32 k = 0; while (want[k] && d->dir[i].name[k] == want[k]) k++; if (!want[k] && !d->dir[i].name[k]) { e = i; break; } }
-	if (e == MAX_FILES || !d->dir[e].bytes || d->dir[e].bytes > (8u << 20)) { d->cerrar(); return; }
+	u32 e = DISCO_NADA; const char *want = "Controladores/pci.ids";
+	for (u32 i = 0; i < d->total; i++) if (d->dir[i].used) { u32 k = 0; while (want[k] && d->dir[i].name[k] == want[k]) k++; if (!want[k] && !d->dir[i].name[k]) { e = i; break; } }
+	if (e == DISCO_NADA || !d->dir[e].bytes || d->dir[e].bytes > (8u << 20)) { d->cerrar(); return; }
 	u64 bytes = d->dir[e].bytes, sec = (bytes + 511) / 512, pages = (sec * 512 + 4095) / 4096;
 	u8 *f = K->alloc(pages);
 	if (!f || (u64)f + pages * 4096 > 0x100000000ull || !d->leer(d->dir[e].lba, f, (u32)sec)) { if (f) K->free(f, pages); d->cerrar(); return; }
@@ -253,7 +254,7 @@ static void page_info(void) {
 	line(N_TEXT); s_("  Pantalla: "); n_(b->width); s_(" x "); n_(b->height); s_(" puntos, "); n_(b->bpp); s_(" bits de color.");
 	line(N_TEXT); s_("  Arranque desde la unidad BIOS "); h_(b->drive, 2); s_("h.");
 	struct Disco *d = disco();
-	if (d && d->abrir()) { u64 used = 0; u32 files = 0; for (u32 i = 0; i < MAX_FILES; i++) if (d->dir[i].used) { used += d->dir[i].bytes; files++; }
+	if (d && d->abrir()) { u64 used = 0; u32 files = 0; for (u32 i = 0; i < d->total; i++) if (d->dir[i].used) { used += d->dir[i].bytes; files++; }
 		line(N_TEXT); s_("  Disco: "); n_(d->sectors * 512 / 1000000000ull); s_(" GB; datos: "); n_(files); s_(" archivos, "); sz(used); s_(" usados."); d->cerrar(); }
 	else { line(N_BAD); s_("  Disco de datos: no se encuentra."); }
 }
@@ -285,7 +286,7 @@ static void page_personalizar(void) {
 	struct Disco *d = disco();
 	if (!d || !d->abrir()) { line(N_BAD); s_("  No se encuentra el disco de datos."); return; }
 	u32 found = 0;
-	for (u32 i = 0; i < MAX_FILES; i++) { const struct Entry *e = &d->dir[i]; if (!e->used) continue; u32 n = 0; while (n < 95 && e->name[n]) n++;
+	for (u32 i = 0; i < d->total; i++) { const struct Entry *e = &d->dir[i]; if (!e->used) continue; u32 n = 0; while (n < 95 && e->name[n]) n++;
 		if (n < 6 || e->name[n - 5] != '.' || e->name[n - 4] != 'g' || e->name[n - 3] != 'g' || e->name[n - 2] != 'u' || e->name[n - 1] != 'f') continue;
 		int slash = 0; for (u32 k = 0; k < n; k++) if (e->name[k] == '/') slash = 1; if (slash) continue;
 		line(N_PICK); s_("  "); s_(e->name); pad(40); sz(e->bytes);
@@ -346,7 +347,8 @@ static void page_diagnostico(void) {
 	blank();
 	line(N_HEAD); s_("Disco");
 	struct Disco *d = disco();
-	if (d && d->abrir()) { u32 files = 0; for (u32 i = 0; i < MAX_FILES; i++) if (d->dir[i].used) files++;		check(1, "Disco de datos", 0); s_(": "); n_(files); s_(" archivos"); d->cerrar(); }
+	if (d && d->abrir()) { u32 files = 0; for (u32 i = 0; i < d->total; i++) if (d->dir[i].used) files++;
+		u64 left = d->libre(); check(left > d->sectors / 20, "Disco de datos", left > d->sectors / 20 ? 0 : "queda poco sitio"); s_(": "); n_(files); s_(" archivos, "); sz(left * 512); s_(" libres"); d->cerrar(); }
 	else check(0, "Disco de datos", d ? d->error : "sin controlador SATA (AHCI)");
 	blank();
 	line(N_HEAD); s_("Red");
@@ -428,6 +430,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			if (x != px || y != py) { ptr_hide(); ptr_show(x, y); }
 			if (down) {
 				if ((u32)y < TH && (u32)x >= P.width - 44 * S1) break;
+				if ((u32)y < TH && (u32)x >= P.width - 88 * S1 && ventana_puede()) { ptr_hide(); ventana_minimizar(); ptr_show(raton->x, raton->y); seen = raton->packets; buttons = raton->buttons; continue; }
 				u32 y0 = TH + 4 * S1;
 				if ((u32)y >= y0) { u32 i = top + ((u32)y - y0) / RH; if (i < nl && KIND[i] == N_PICK) { if (i == sel) take(); else { sel = i; redraw(); } } }
 			}

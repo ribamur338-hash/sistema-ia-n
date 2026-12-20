@@ -302,6 +302,9 @@ static void cinta(void) { int x = BX1 - 40; rect(x, BY0 - 6, x + 14, BY0 + 34, C
 static void rayas(int x0, int y0, int x1, int y1, int paso) { for (int y = y0; y < y1; y += paso) rect(x0, y, x1, y + 1, C_RAYA); }
 
 /* ---- La barra de arriba ---- */
+#ifndef AG_DERECHA   /* sitio libre a la derecha, para los botones de la ventana (en SYSTEM AI) */
+#define AG_DERECHA 0
+#endif
 static void boton(int x, int y, int w, int h, const char *t, int activo, int que, int arg) {
 	rect(x, y, x + w, y + h, activo ? C_PAPEL : C_CUERO2);
 	marco(x, y, x + w, y + h, activo ? C_PAPEL2 : 0x7A4A3C);
@@ -320,7 +323,7 @@ static void barra(void) {
 	else ag_cat(t, "Tareas", 80);
 	texto(184, y + 6, t, 2, 0xF7EAD3, W / 2 - 200);
 	static const char *const V[5] = {"Día", "Semana", "Mes", "Año", "Tareas"};
-	int bw = 92, x = W - 18 - 5 * (bw + 4);
+	int bw = 92, x = W - 18 - AG_DERECHA - 5 * (bw + 4);
 	for (int i = 0; i < 5; i++) boton(x + i * (bw + 4), y, bw, h, V[i], vista == i, Z_VISTA, i);
 }
 

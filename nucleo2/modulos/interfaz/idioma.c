@@ -119,7 +119,7 @@ static char *read_file(const char *name, u64 *pages_out, u64 *bytes_out) {
 	struct Disco *d = disco();
 	if (!d || !d->abrir()) return 0;
 	char *buf = 0;
-	for (u32 i = 0; i < MAX_FILES; i++) {
+	for (u32 i = 0; i < d->total; i++) {
 		const struct Entry *e = &d->dir[i];
 		if (!e->used || !same(e->name, name)) continue;
 		u64 sectors = (e->bytes + 511) / 512, pages = (sectors * 512 + 1 + 4095) / 4096;

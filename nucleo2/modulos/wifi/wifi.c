@@ -513,7 +513,7 @@ static struct Disco *disk(void) {
 static const char *const CONF = "Wifi/red.txt";
 static int conf_load(void) {
 	struct Disco *d = disk(); if (!d) return 0;
-	for (u32 i = 0; i < MAX_FILES; i++) {
+	for (u32 i = 0; i < d->total; i++) {
 		const struct Entry *e = &d->dir[i]; if (!e->used || strcmp(e->name, CONF)) continue;
 		if (!e->bytes || e->bytes > 4096) return 0;
 		u8 *b = K->alloc(1); if (!b) return 0;

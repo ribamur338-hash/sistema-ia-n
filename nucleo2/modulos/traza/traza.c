@@ -45,7 +45,7 @@ static u32 dst_ip,state,ttl,world,silent,result,rounds,cont_after,top,sel;static
 static s32 vcx,vcy,vslon;                              /* the view: centre and width in millidegrees */
 static char status[200],summary[200];static u32 dist_km,speed;
 enum {T_IDLE,T_PROBE,T_GEO,T_DONE,T_LOOP};
-enum {H_NONE=255,H_CLOSE=1,H_GO=2,H_INPUT=3,H_WORLD=4,H_CONT=5,H_SAVE=6,H_PORT=7,H_LIST=8};
+enum {H_NONE=255,H_CLOSE=1,H_GO=2,H_INPUT=3,H_WORLD=4,H_CONT=5,H_SAVE=6,H_PORT=7,H_LIST=8,H_MIN=9};
 enum {R_NONE,R_ECHO=2,R_OPEN=4,R_CLOSED=5,R_FILTERED=6};
 /* ---- Probes and their answers, from the clock interrupt ---- */
 static volatile u32 got_ip[128],got_kind[128],got_ack[128];static volatile u64 got_ms[128];
@@ -180,7 +180,7 @@ static u32 status_y(void){return rh-40*S;}
 static u32 visible(void){return (status_y()-4*S-list_y())/row_h();}
 static u32 world_x(void){return mx+mw-130*S;}
 static u32 btn_w(void){return 140*S;}
-static u32 save_x(void){return close_x()-16*S-btn_w();}
+static u32 save_x(void){return close_x()-46*S-btn_w();}
 static u32 cont_x(void){return save_x()-12*S-btn_w();}
 /* ---- The map ---- */
 static u32 bit(s32 r,s32 c){if(r<0)r=0;if(r>359)r=359;c%=720;if(c<0)c+=720;return MAPA[r][c>>3]>>(7-(c&7))&1;}
@@ -317,11 +317,20 @@ static void paint_status(void){
  font_text(24*(s32)S,(s32)y,status,0xb9deef,S,(s32)(rw-24*S));
  blit(24*S,y,rw-48*S,20*S);
 }
+/* 2026-12-18: "-", to minimise (include/minimo.h). */
+static u32 min_x(void){return close_x()-30*S;}
+static void paint_min(void){
+ if(!ventana_puede())return;
+ on_canvas();s32 x=(s32)min_x(),y=16*(s32)S,d=24*(s32)S;int on=hover==H_MIN;u32 col=on?0xffffff:0xc8d6ee;
+ fill(x,y,d,d,PANEL);rr_fill(x,y,d,d,d/2,0xffffff,0xffffff,on?90:20);fill(x+d*3/10,y+d/2-(s32)S,d-2*(d*3/10),2*(s32)S,col);
+ blit((u32)x,(u32)y,(u32)d,(u32)d);
+}
 static void paint_close(void){
  on_canvas();s32 x=(s32)close_x(),y=16*(s32)S,d=24*(s32)S;fill(x,y,d,d,PANEL);
  int on=hover==H_CLOSE;if(on)rr_fill(x,y,d,d,d/2,0xf0524b,0xc42b1c,255);else rr_fill(x,y,d,d,d/2,0xffffff,0xffffff,20);
  s32 a=d*3/10,b=d-a;u32 col=on?0xffffff:0xc8d6ee;line(x+a,y+a,x+b-1,y+b-1,(s32)S,col,255);line(x+b-1,y+a,x+a,y+b-1,(s32)S,col,255);
  blit((u32)x,(u32)y,(u32)d,(u32)d);
+ paint_min();
 }
 static void paint_all(void){
  for(u32 j=0;j<rh;j++)for(u32 i=0;i<rw;i++)cv[(u64)j*rw+i]=mix(saved[(u64)j*rw+i],0,150);
@@ -520,6 +529,7 @@ static void cont_toggle(void){
 static u32 hit(u32 fx,u32 fy){
  if(fx<ox||fy<oy)return H_NONE;u32 x=fx-ox,y=fy-oy,d=24*S;
  if(x>=close_x()&&x<close_x()+d&&y>=16*S&&y<16*S+d)return H_CLOSE;
+ if(x>=min_x()&&x<min_x()+d&&y>=16*S&&y<16*S+d&&ventana_puede())return H_MIN;
  if(y>=14*S&&y<42*S){if(x>=cont_x()&&x<cont_x()+btn_w())return H_CONT;if(x>=save_x()&&x<save_x()+btn_w())return H_SAVE;}
  if(y>=ly&&y<ly+30*S){if(x>=go_x()&&x<go_x()+100*S)return H_GO;if(x>=port_x()&&x<port_x()+port_w())return H_PORT;if(x>=input_x()&&x<input_x()+input_w())return H_INPUT;}
  if(x>=world_x()&&x<world_x()+120*S&&y>=my+8*S&&y<my+36*S)return H_WORLD;
@@ -559,12 +569,12 @@ static int mouse(void){
  u32 nx=(u32)raton->x,ny=(u32)raton->y;
  if(nx!=px_||ny!=py_){pointer_hide();px_=nx;py_=ny;pointer_show();
   u32 h=hit(px_,py_);if(h==H_INPUT||h==H_PORT||h==H_LIST)h=H_NONE;
-  if(h!=hover){u32 was=hover;hover=h;if(was==H_CLOSE||h==H_CLOSE)paint_close();if(was==H_GO||h==H_GO)paint_input();if(was==H_WORLD||h==H_WORLD)paint_map();
+  if(h!=hover){u32 was=hover;hover=h;if(was==H_CLOSE||h==H_CLOSE||was==H_MIN||h==H_MIN)paint_close();if(was==H_GO||h==H_GO)paint_input();if(was==H_WORLD||h==H_WORLD)paint_map();
    if(was==H_CONT||h==H_CONT||was==H_SAVE||h==H_SAVE)paint_buttons();}}
  u32 w=raton->pad;if(w!=wheel){s32 d=(s32)(w-wheel);wheel=w;scroll(-d);}
  u32 b=raton->buttons,pressed=b&~buttons&1;buttons=b;if(!pressed)return 0;
  u32 h=hit(px_,py_);
- if(h==H_CLOSE)return 1;
+ if(h==H_CLOSE)return 1;if(h==H_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h==H_GO)start();
  if(h==H_WORLD)toggle_world();
  if(h==H_CONT)cont_toggle();

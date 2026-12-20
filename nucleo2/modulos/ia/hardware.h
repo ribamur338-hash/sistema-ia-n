@@ -96,7 +96,7 @@ static void hw_ids_line(struct HwIds *t,const char *l,u32 n,u32 *vendor,char *vn
 static void hw_ids_find(struct HwIds *t){
  if(!t->n)return;struct Disk d;if(!disk_open(&d))return;
  if(super_ok(&d)&&dir_load(&d)){u32 e=dir_find(PCI_IDS);
-  if(e<MAX_FILES){u64 bytes=DIR[e].bytes,sec=(bytes+511)/512,lba=DIR[e].lba,at=0;char line[200];u32 ln=0,vendor=0;char vname[24];vname[0]=0;int done=0;
+  if(e!=DISCO_NADA){u64 bytes=DIR[e].bytes,sec=(bytes+511)/512,lba=DIR[e].lba,at=0;char line[200];u32 ln=0,vendor=0;char vname[24];vname[0]=0;int done=0;
    for(u64 s=0;s<sec&&!done;s+=128){u32 c=sec-s>128?128:(u32)(sec-s);if(!blk(&d,BUF,lba+s,c,0))break;
     for(u32 i=0;i<c*512&&at<bytes&&!done;i++,at++){char ch=(char)BUF[i];if(ch=='\n'){hw_ids_line(t,line,ln,&vendor,vname,&done);ln=0;}else if(ch!='\r'&&ln<sizeof(line))line[ln++]=ch;}}}}
  disk_close(&d);

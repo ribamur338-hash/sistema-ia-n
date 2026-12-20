@@ -30,7 +30,7 @@ struct Row {u32 place;char name[16];u32 state,tasks,paused;u64 tenths;u64 kib;};
 static struct Row rowv[NM+2];static u32 nrows,sel,asking;
 static u64 prev_cyc[NM+2],prev_tsc;static char prev_name[NM][16];
 static char note[120];
-enum {H_NONE,H_CLOSE,H_STOP,H_ROW0=100};
+enum {H_NONE,H_CLOSE,H_STOP,H_ROW0=100,H_MIN=9};
 static u64 tsc(void){u32 lo,hi;__asm__ volatile("rdtsc":"=a"(lo),"=d"(hi));return (u64)hi<<32|lo;}
 /* ---- Text ---- */
 static void put_s(char *o,u32 *k,u32 max,const char *t){t=idioma_tr(K,t);while(*t&&*k<max-1){if(*t>=1&&*t<=8&&*k+2>=max)break;o[(*k)++]=*t++;}o[*k]=0;}   /* each piece translated (include/idioma.h) */
@@ -97,8 +97,8 @@ static u32 close_x(void){return rw-38*S;}
 static u32 stop_x(void){return rw-24*S-150*S;}
 /* ---- The numbers ---- */
 static int protected_name(const char *n){
- static const char *const P_[]={"INTERFAZ.MOD","LAMAS.MOD","USB.MOD","PROCESOS.MOD"};
- for(u32 i=0;i<4;i++){const char *a=P_[i];u32 k=0;while(a[k]&&a[k]==n[k])k++;if(!a[k]&&!n[k])return 1;}
+ static const char *const P_[]={"INTERFAZ.MOD","LAMAS.MOD","USB.MOD","PROCESOS.MOD","UTIL.MOD"};
+ for(u32 i=0;i<5;i++){const char *a=P_[i];u32 k=0;while(a[k]&&a[k]==n[k])k++;if(!a[k]&&!n[k])return 1;}
  return 0;
 }
 static int live(u8 s){return s==1||s==2||s==5;}
@@ -167,11 +167,20 @@ static void paint_foot(void){
  const char *t=asking?"\xa8S\xa1 o no?":res?"Reanudar":"Detener";font_text(bx+(bw-(s32)tlen(t)*8*(s32)S)/2,(s32)y+9*(s32)S,t,0xffffff,S);
  blit(24*S,y,rw-48*S,34*S);
 }
+/* 2026-12-18: "-", to minimise (include/minimo.h). */
+static u32 min_x(void){return close_x()-30*S;}
+static void paint_min(void){
+ if(!ventana_puede())return;
+ clip(0,0,rw,rh);s32 x=(s32)min_x(),y=16*(s32)S,d=24*(s32)S;int on=hover==H_MIN;u32 col=on?0xffffff:0xc8d6ee;
+ fill(x,y,d,d,PANEL);rr_fill(x,y,d,d,d/2,0xffffff,0xffffff,on?90:20);fill(x+d*3/10,y+d/2-(s32)S,d-2*(d*3/10),2*(s32)S,col);
+ blit((u32)x,(u32)y,(u32)d,(u32)d);
+}
 static void paint_close(void){
  clip(0,0,rw,rh);s32 x=(s32)close_x(),y=16*(s32)S,d=24*(s32)S;fill(x,y,d,d,PANEL);
  int on=hover==H_CLOSE;if(on)rr_fill(x,y,d,d,d/2,0xf0524b,0xc42b1c,255);else rr_fill(x,y,d,d,d/2,0xffffff,0xffffff,20);
  s32 a=d*3/10,b=d-a;u32 col=on?0xffffff:0xc8d6ee;line(x+a,y+a,x+b-1,y+b-1,(s32)S,col);line(x+b-1,y+a,x+a,y+b-1,(s32)S,col);
  blit((u32)x,(u32)y,(u32)d,(u32)d);
+ paint_min();
 }
 static void default_note(void){set_note("Flechas o clic eligen; Supr o el bot\xa2n lo detiene o lo reanuda. Esc cierra.",0,0);}
 static void paint_all(void){
@@ -213,6 +222,7 @@ static void answer(int yes){
 static u32 hit(u32 fx,u32 fy){
  if(fx<ox||fy<oy)return H_NONE;u32 x=fx-ox,y=fy-oy,d=24*S;
  if(x>=close_x()&&x<close_x()+d&&y>=16*S&&y<16*S+d)return H_CLOSE;
+ if(x>=min_x()&&x<min_x()+d&&y>=16*S&&y<16*S+d&&ventana_puede())return H_MIN;
  if(x>=stop_x()&&x<stop_x()+150*S&&y>=foot_y()&&y<foot_y()+34*S)return H_STOP;
  if(y>=list_y()&&y<list_y()+rows*row_h()&&x>=20*S&&x<rw-20*S){u32 r=(y-list_y())/row_h();if(r<nrows)return H_ROW0+r;}
  return H_NONE;
@@ -232,10 +242,10 @@ static u32 keys(void){
 static int mouse(void){
  u32 nx=(u32)raton->x,ny=(u32)raton->y;
  if(nx!=px_||ny!=py_){pointer_hide();px_=nx;py_=ny;pointer_show();
-  u32 h=hit(px_,py_);if(h>=H_ROW0)h=H_NONE;if(h!=hover){u32 was=hover;hover=h;if(was==H_CLOSE||h==H_CLOSE)paint_close();if(was==H_STOP||h==H_STOP)paint_foot();}}
+  u32 h=hit(px_,py_);if(h>=H_ROW0)h=H_NONE;if(h!=hover){u32 was=hover;hover=h;if(was==H_CLOSE||h==H_CLOSE||was==H_MIN||h==H_MIN)paint_close();if(was==H_STOP||h==H_STOP)paint_foot();}}
  u32 b=raton->buttons,pressed=b&~buttons&1;buttons=b;if(!pressed)return 0;
  u32 h=hit(px_,py_);
- if(h==H_CLOSE)return 1;
+ if(h==H_CLOSE)return 1;if(h==H_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h==H_STOP){if(asking)answer(1);else ask();}
  else if(h>=H_ROW0)choose(h-H_ROW0);
  return 0;

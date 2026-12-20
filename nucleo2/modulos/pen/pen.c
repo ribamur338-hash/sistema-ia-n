@@ -223,7 +223,7 @@ static void dir_remove(const struct Found *f) {
 
 /* ---- The data disk ---- */
 #define CHUNK (1u << 20)
-static u32 hp_find(const char *n) { for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && same_ci(D->dir[i].name, n)) return i; return MAX_FILES; }
+static u32 hp_find(const char *n) { for (u32 i = 0; i < D->total; i++) if (D->dir[i].used && same_ci(D->dir[i].name, n)) return i; return DISCO_NADA; }
 static const char *last_part(const char *n) { const char *b = n; for (; *n; n++) if (*n == '/') b = n + 1; return b; }
 static int stop_asked(void) { long k = K->trykey(); return k == 27; }
 
@@ -500,7 +500,7 @@ static int pen_a_usb(const char *name) {
 	int ok = 0;
 	if (disk_up()) {
 		u32 k = hp_find(name);
-		if (k == MAX_FILES) say("PEN: no est\240 en el disco de datos\n");
+		if (k == DISCO_NADA) say("PEN: no est\240 en el disco de datos\n");
 		else { if (FS == 1) fsinfo_unknown(); ok = out_one(k); if (!save_all()) ok = 0; }
 		D->cerrar();
 	}
@@ -541,8 +541,8 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		if (copy) {
 			if (FS == 1) fsinfo_unknown();
 			u32 n = slen(a1);
-			if (a1[n - 1] == '/') { for (u32 i = 0; i < MAX_FILES; i++) if (D->dir[i].used && n <= slen(D->dir[i].name)) { u32 j = 0; while (j < n && up((u8)D->dir[i].name[j]) == up((u8)a1[j])) j++; if (j == n) { if (out_one(i)) count++; else bad++; } } }
-			else { u32 x = hp_find(a1); if (x == MAX_FILES) say("PEN: no est\240 en el disco de datos\n"); else if (out_one(x)) count++; else bad++; }
+			if (a1[n - 1] == '/') { for (u32 i = 0; i < D->total; i++) if (D->dir[i].used && n <= slen(D->dir[i].name)) { u32 j = 0; while (j < n && up((u8)D->dir[i].name[j]) == up((u8)a1[j])) j++; if (j == n) { if (out_one(i)) count++; else bad++; } } }
+			else { u32 x = hp_find(a1); if (x == DISCO_NADA) say("PEN: no est\240 en el disco de datos\n"); else if (out_one(x)) count++; else bad++; }
 			if ((count || bad) && !save_all()) say("PEN: no se pudo guardar la carpeta de la memoria\n");
 			if (count) { K->print_dec(count); say(count == 1 ? " archivo copiado a la memoria USB.\n" : " archivos copiados a la memoria USB.\n"); }
 		} else {

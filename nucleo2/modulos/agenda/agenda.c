@@ -15,6 +15,8 @@
 #include "../../include/disco.h"
 #include "../../include/audio.h"
 #include "../../include/fuentes.h"
+static u32 bt_lado(void) { return P.width >= 1600 ? 48 : 32; }
+#define AG_DERECHA (2 * (int)bt_lado())
 #include "../../../agenda/agenda.h"
 
 /* ---- Memoria, reloj, disco ---- */
@@ -33,7 +35,7 @@ static int disk_open(void) {
 static int h_load(const char *name, char **data, uint64_t *bytes) {
 	if (!disk_open()) return 0;
 	int ok = 0;
-	for (u32 i = 0; i < MAX_FILES; i++) if (dsk->dir[i].used && same(dsk->dir[i].name, name)) {
+	for (u32 i = 0; i < dsk->total; i++) if (dsk->dir[i].used && same(dsk->dir[i].name, name)) {
 		u64 n = dsk->dir[i].bytes, sec = (n + 511) / 512;
 		u8 *b = h_alloc(n + 513);
 		if (!b) break;
@@ -164,8 +166,17 @@ static void puntero_pon(void) {
 	for (u32 j = 0; j < PTR_H; j++) for (u32 i = 0; i < PTR_W; i++) { u32 k = forma(i, j); if (k) { debajo[j * PTR_W + i] = px_get((u32)pt_x + i, (u32)pt_y + j); px_set((u32)pt_x + i, (u32)pt_y + j, k == 1 ? 0 : 0xffffff); } }
 	pt_on = 1;
 }
+/* 2026-12-18 (user: "carecen del simbolito de minimizar y algunas la x"): "-" and X, at the top right. */
+static void botones_ventana(void) {
+	u32 d = bt_lado(), a = d / 3, g = d / 16;
+	for (u32 n = 0; n < (ventana_puede() ? 2u : 1u); n++) { u32 x0 = P.width - d * (n + 1);
+		for (u32 y = 0; y < d; y++) for (u32 x = 0; x < d; x++) {
+			int in = y >= a && y < d - a && x >= a && x < d - a; u32 s = x > y ? x - y : y - x, t = x + y > d - 1 ? x + y - d + 1 : d - 1 - x - y;
+			int on = n ? (x >= a && x < d - a && y >= d / 2 - g / 2 - 1 && y <= d / 2 + g / 2) : (in && (s < g || t < g));
+			BB[(u64)y * P.width + x0 + x] = on ? 0xffffff : n ? 0x334155 : 0xc42b1c; } }
+}
 static void mostrar(void) {
-	ag_draw();
+	ag_draw(); botones_ventana();
 	puntero_quita();
 	for (u32 y = 0; y < P.height; y++) { volatile u32 *d = P.fb + (u64)y * P.stride; const u32 *s = BB + (u64)y * P.width; for (u32 x = 0; x < P.width; x++) d[x] = s[x]; }
 	puntero_pon();
@@ -289,7 +300,13 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		}
 		if (raton->x != pt_x || raton->y != pt_y) { puntero_quita(); pt_x = raton->x; pt_y = raton->y; puntero_pon(); }
 		u32 b = raton->buttons;
-		if ((b & 1) && !(botones & 1)) { ag_click(pt_x, pt_y); pinta = 1; }
+		if ((b & 1) && !(botones & 1)) {
+			u32 d = bt_lado(), in = (u32)pt_y < d;
+			if (in && (u32)pt_x >= P.width - d) break;
+			if (in && (u32)pt_x >= P.width - 2 * d && ventana_puede()) { if (V) V->abierta = 0; puntero_quita(); ventana_minimizar(); if (V) V->abierta = 1; b = raton->buttons; }
+			else ag_click(pt_x, pt_y);
+			pinta = 1;
+		}
 		botones = b;
 		if (raton->pad != rueda) { int dlt = (int)(raton->pad - rueda); rueda = raton->pad; ag_rueda(dlt > 0 ? 120 : -120); pinta = 1; }
 		u64 ahora = K->ticks();

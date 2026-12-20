@@ -17,6 +17,7 @@
 #include "kapi.h"
 #include "raton.h"
 #include "teclas.h"
+#include "minimo.h"
 typedef signed char int8_t; typedef short int16_t; typedef int int32_t; typedef long long int64_t;
 typedef unsigned char uint8_t; typedef unsigned short uint16_t; typedef unsigned int uint32_t; typedef unsigned long long uint64_t;
 
@@ -79,6 +80,11 @@ static void hueco_guardar(unsigned i, const char *name, const char *line, const 
 	h->order = top + 1; h->bytes = n; h->sum = hueco_suma(d, n); h->magic = HUECO_MAGIC;
 }
 static void hueco_quitar(unsigned i) { if (huecos && i < HUECOS) hueco_cabeza(i)->magic = 0; }
+
+/* Minimising (include/minimo.h): whether the "-" makes sense here (a program opened from the console has nowhere to
+ * go), and doing it. The caller hides its pointer before and shows it after. */
+static int ventana_puede(void) { const struct Minimo *m = (const struct Minimo *)K->find("ventana.min"); return m && m->magic == MINIMO_MAGIC && m->puede(); }
+static void ventana_minimizar(void) { const struct Minimo *m = (const struct Minimo *)K->find("ventana.min"); if (m && m->magic == MINIMO_MAGIC) m->minimizar(); teclas_vaciar(); }
 
 /* Everything above, once at the start. 0 = cannot run (said on the console). */
 static int ventana_abrir(const struct Kapi *k) {

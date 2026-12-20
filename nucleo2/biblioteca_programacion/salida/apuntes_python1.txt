@@ -1,0 +1,343 @@
+Apunte: Programa Python: Media (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: sum(l) / len(l) da la media, pero con la lista vacia dividiria entre cero: miralo antes.
+```python
+def media(l):
+    if not l:
+        return 0
+    return sum(l) / len(l)
+```
+Apunte: Programa Python: Contar vocales (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Pasa a minusculas y suma 1 por cada letra que este en "aeiou".
+```python
+def contar_vocales(t):
+    return sum(1 for c in t.lower() if c in 'aeiou')
+```
+Apunte: Programa Python: Palindromo (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Quita los espacios con replace, pasa a minusculas y comparalo con su reves, que es t[::-1].
+```python
+def es_palindromo(t):
+    t = t.lower().replace(' ', '')
+    return t == t[::-1]
+```
+Apunte: Programa Python: Invertir palabras (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: split() sin nada parte por cualquier numero de espacios. Da la vuelta a la lista con [::-1] y une con " ".join.
+```python
+def invertir_palabras(t):
+    return ' '.join(t.split()[::-1])
+```
+Apunte: Programa Python: Contar palabras (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Recorre t.lower().split() y suma en un diccionario con d[p] = d.get(p, 0) + 1.
+```python
+def contar_palabras(t):
+    d = {}
+    for p in t.lower().split():
+        d[p] = d.get(p, 0) + 1
+    return d
+```
+Apunte: Programa Python: Sin repetidos (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Un set no guarda el orden. Lleva una lista de salida y un set de vistos: anade solo lo que no este en vistos.
+```python
+def sin_repetidos(l):
+    vistos = set()
+    salida = []
+    for x in l:
+        if x not in vistos:
+            vistos.add(x)
+            salida.append(x)
+    return salida
+```
+Apunte: Programa Python: Fizz Buzz (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Mira primero los multiplos de 15. El rango es range(1, n + 1), porque el final no entra.
+```python
+def fizzbuzz(n):
+    salida = []
+    for i in range(1, n + 1):
+        if i % 15 == 0:
+            salida.append('FizzBuzz')
+        elif i % 3 == 0:
+            salida.append('Fizz')
+        elif i % 5 == 0:
+            salida.append('Buzz')
+        else:
+            salida.append(i)
+    return salida
+```
+Apunte: Programa Python: Primos hasta n (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Lista de True de largo n + 1. Para cada p que siga en True tacha p*p, p*p+p... Al final quedate con los indices en True desde 2.
+```python
+def primos(n):
+    if n < 2:
+        return []
+    es = [True] * (n + 1)
+    es[0] = es[1] = False
+    p = 2
+    while p * p <= n:
+        if es[p]:
+            for m in range(p * p, n + 1, p):
+                es[m] = False
+        p += 1
+    return [i for i in range(n + 1) if es[i]]
+```
+Apunte: Programa Python: Factorial grande (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Los enteros de Python no tienen limite: basta un bucle que multiplique del 2 al n. El de 0 es 1.
+```python
+def factorial(n):
+    r = 1
+    for i in range(2, n + 1):
+        r *= i
+    return r
+```
+Apunte: Programa Python: Fibonacci (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Lleva dos variables y cambialas a la vez: a, b = b, a + b. Anade a en cada vuelta.
+```python
+def fibonacci(n):
+    salida = []
+    a, b = 0, 1
+    for _ in range(n):
+        salida.append(a)
+        a, b = b, a + b
+    return salida
+```
+Apunte: Programa Python: Maximo comun divisor (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Mientras b no sea 0: a, b = b, a % b. El resultado es a.
+```python
+def mcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+```
+Apunte: Programa Python: A binario (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: El 0 es "0". Si no, pon delante str(n % 2) y haz n //= 2 (division entera) hasta llegar a 0.
+```python
+def a_binario(n):
+    if n == 0:
+        return '0'
+    t = ''
+    while n > 0:
+        t = str(n % 2) + t
+        n //= 2
+    return t
+```
+Apunte: Programa Python: Cifrado Cesar (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Para cada letra resta ord("a") o ord("A"), suma k, haz % 26 y vuelve con chr. En Python % siempre da positivo, asi que vale con k negativo.
+```python
+def cesar(t, k):
+    salida = ''
+    for c in t:
+        if 'a' <= c <= 'z':
+            salida += chr((ord(c) - ord('a') + k) % 26 + ord('a'))
+        elif 'A' <= c <= 'Z':
+            salida += chr((ord(c) - ord('A') + k) % 26 + ord('A'))
+        else:
+            salida += c
+    return salida
+```
+Apunte: Programa Python: Numeros romanos (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Recorre pares (valor, letras) de mayor a menor, con 900, 400, 90, 40, 9 y 4 incluidos. Mientras n >= valor, anade las letras y resta.
+```python
+def a_romano(n):
+    pares = [(1000, 'M'), (900, 'CM'), (500, 'D'), (400, 'CD'), (100, 'C'), (90, 'XC'),
+             (50, 'L'), (40, 'XL'), (10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')]
+    t = ''
+    for valor, letras in pares:
+        while n >= valor:
+            t += letras
+            n -= valor
+    return t
+```
+Apunte: Programa Python: Matriz traspuesta (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: zip(*m) junta las columnas, pero da tuplas: pasa cada una a lista con list(f).
+```python
+def traspuesta(m):
+    return [list(f) for f in zip(*m)]
+```
+Apunte: Programa Python: Aplanar lista (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Recorre los elementos: si isinstance(x, list), anade con extend lo que de aplanar(x); si no, anade x con append.
+```python
+def aplanar(l):
+    salida = []
+    for x in l:
+        if isinstance(x, list):
+            salida.extend(aplanar(x))
+        else:
+            salida.append(x)
+    return salida
+```
+Apunte: Programa Python: Agrupar por inicial (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: d.setdefault(clave, []) da la lista de esa clave y la crea si no esta: anade ahi con append.
+```python
+def por_inicial(palabras):
+    d = {}
+    for p in palabras:
+        d.setdefault(p[0].lower(), []).append(p)
+    return d
+```
+Apunte: Programa Python: Ordenar por edad (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: sorted con key=lambda p: (-p[1], p[0]): el signo menos pone primero las edades mayores y el nombre desempata.
+```python
+def por_edad(personas):
+    orden = sorted(personas, key=lambda p: (-p[1], p[0]))
+    return [nombre for nombre, edad in orden]
+```
+Apunte: Programa Python: Busqueda binaria (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Lleva izq y der. El medio es (izq + der) // 2, con division entera. Si l[m] < x busca a la derecha (izq = m + 1); si es mayor, der = m - 1.
+```python
+def buscar(l, x):
+    izq, der = 0, len(l) - 1
+    while izq <= der:
+        m = (izq + der) // 2
+        if l[m] == x:
+            return m
+        if l[m] < x:
+            izq = m + 1
+        else:
+            der = m - 1
+    return -1
+```
+Apunte: Programa Python: Parentesis equilibrados (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Pila con los que abren. Al cerrar, la pila no puede estar vacia y lo que saques tiene que ser su pareja. Al final la pila ha de quedar vacia.
+```python
+def equilibrado(t):
+    pareja = {')': '(', ']': '[', '}': '{'}
+    pila = []
+    for c in t:
+        if c in '([{':
+            pila.append(c)
+        elif c in pareja:
+            if not pila or pila.pop() != pareja[c]:
+                return False
+    return not pila
+```
+Apunte: Programa Python: Segundo mayor (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: set(l) quita los repetidos. Ordenalo de mayor a menor y devuelve el de la posicion 1 si hay dos o mas.
+```python
+def segundo_mayor(l):
+    orden = sorted(set(l), reverse=True)
+    return orden[1] if len(orden) > 1 else None
+```
+Apunte: Programa Python: Sumar diccionarios (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Empieza con una copia: dict(a). Luego por cada clave y valor de b.items() suma con get(clave, 0).
+```python
+def sumar(a, b):
+    r = dict(a)
+    for clave, valor in b.items():
+        r[clave] = r.get(clave, 0) + valor
+    return r
+```
+Apunte: Programa Python: Leer configuracion (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Recorre t.splitlines() con strip(). Parte con split("=", 1): el 1 hace que solo corte en el primer igual.
+```python
+def leer_config(t):
+    d = {}
+    for linea in t.splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith('#'):
+            continue
+        clave, valor = linea.split('=', 1)
+        d[clave.strip()] = valor.strip()
+    return d
+```
+Apunte: Programa Python: Suma de cifras (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Pasa abs(n) a texto con str y suma int(c) de cada caracter.
+```python
+def suma_cifras(n):
+    return sum(int(c) for c in str(abs(n)))
+```
+Apunte: Programa Python: Agrupar anagramas (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: La clave de cada palabra es "".join(sorted(p)), igual para todos sus anagramas. Agrupa en un diccionario y devuelve list(d.values()): guarda el orden.
+```python
+def anagramas(palabras):
+    d = {}
+    for p in palabras:
+        d.setdefault(''.join(sorted(p)), []).append(p)
+    return list(d.values())
+```
+Apunte: Programa Python: Clase Cuenta (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Pon saldo en __init__ con self. En sacar comprueba primero y usa raise ValueError("..."); solo despues resta.
+```python
+class Cuenta:
+    def __init__(self, titular):
+        self.titular = titular
+        self.saldo = 0
+
+    def ingresar(self, x):
+        self.saldo += x
+
+    def sacar(self, x):
+        if x > self.saldo:
+            raise ValueError('no hay saldo')
+        self.saldo -= x
+```
+Apunte: Programa Python: Clase Vector con operadores (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Los operadores son metodos especiales: __add__ devuelve un Vector nuevo, __eq__ compara las dos partes y __str__ devuelve el texto.
+```python
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __add__(self, otro):
+        return Vector(self.x + otro.x, self.y + otro.y)
+
+    def __eq__(self, otro):
+        return self.x == otro.x and self.y == otro.y
+
+    def __str__(self):
+        return f'({self.x}, {self.y})'
+```
+Apunte: Programa Python: Generador de trozos (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: range(0, len(l), n) da donde empieza cada trozo. El trozo es l[i:i + n]: si se pasa del final, Python corta solo.
+```python
+def trozos(l, n):
+    for i in range(0, len(l), n):
+        yield l[i:i + n]
+```
+Apunte: Programa Python: Decorador que cuenta (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Dentro define envoltura(*args, **kw), que suma 1 a envoltura.veces y devuelve f(*args, **kw). Pon envoltura.veces = 0 antes de devolverla.
+```python
+def contar(f):
+    def envoltura(*args, **kw):
+        envoltura.veces += 1
+        return f(*args, **kw)
+    envoltura.veces = 0
+    return envoltura
+```
+Apunte: Programa Python: Entero o valor por defecto (en Python)	profesor
+Ejemplo resuelto, comprobado con sus casos. Usa el nombre exacto que pide el enunciado y cuida el sangrado.
+Idea: Usa try con int(t). Un texto malo lanza ValueError y None lanza TypeError: recoge los dos con except (ValueError, TypeError).
+```python
+def a_entero(t, defecto):
+    try:
+        return int(t)
+    except (ValueError, TypeError):
+        return defecto
+```

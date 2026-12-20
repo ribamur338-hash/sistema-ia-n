@@ -48,6 +48,7 @@ static u32 *screen_mem;
 #define PTR_W 12u
 #define PTR_H 18u
 #define HOVER_CLOSE 100u
+#define HOVER_MIN 101u
 #define NO_HIT 255u
 struct Ctx {
  u32 s,ox,oy,rw,rh,m,pw,ph,bw,bh,gap,bx,by,sy;
@@ -191,6 +192,16 @@ static void paint_status(void){
  else font_text(X+2*s,Y+14*s,"Flechas e Intro o clic. Esc cierra, F1 vuelve a Inicio.",0x8ea6ccu,(u32)s);
  tile_end();
 }
+/* 2026-12-18: "-", to minimise (include/minimo.h). */
+static s32 min_x(void){return close_x()-30*S_;}
+static void paint_min(void){
+ if(!ventana_puede())return;
+ s32 x=min_x(),y=close_y(),d=CLOSE_D*S_;int on=CTX->hover==HOVER_MIN;
+ tile_begin((u32)x,(u32)y,(u32)d,(u32)d);
+ rr_fill(x,y,d,d,d/2,0xffffffu,0xffffffu,on?90:20);
+ rr_fill(x+d*3/10,y+d/2-S_,d-2*(d*3/10),2*S_,0,on?0xffffffu:0xc8d6eeu,on?0xffffffu:0xc8d6eeu,255);
+ tile_end();
+}
 static void paint_close(void){
  struct Ctx *c=CTX;s32 x=close_x(),y=close_y(),d=CLOSE_D*S_;
  tile_begin((u32)x,(u32)y,(u32)d,(u32)d);
@@ -198,6 +209,7 @@ static void paint_close(void){
  if(on)rr_fill(x,y,d,d,d/2,0xf0524bu,0xc42b1cu,255);else rr_fill(x,y,d,d,d/2,0xffffffu,0xffffffu,20);
  s32 a=d*3/10,b=d-a;u32 col=on?0xffffffu:0xc8d6eeu;line(x+a,y+a,x+b-1,y+b-1,S_,col);line(x+b-1,y+a,x+a,y+b-1,S_,col);
  tile_end();
+ paint_min();
 }
 static void show_window(void){
  struct Ctx *x=CTX;u32 w=x->rw,*g=x->glass;
@@ -277,6 +289,7 @@ static u32 keys(void){
 static u32 hit(u32 fx,u32 fy){
  struct Ctx *c=CTX;if(fx<c->ox||fy<c->oy)return NO_HIT;s32 x=(s32)(fx-c->ox),y=(s32)(fy-c->oy),d=CLOSE_D*S_;
  if(x>=close_x()&&x<close_x()+d&&y>=close_y()&&y<close_y()+d)return HOVER_CLOSE;
+ if(x>=min_x()&&x<min_x()+d&&y>=close_y()&&y<close_y()+d&&ventana_puede())return HOVER_MIN;
  for(u32 i=0;i<N_TOOLS;i++)if(x>=btn_x(i)&&x<btn_x(i)+(s32)c->bw&&y>=btn_y(i)&&y<btn_y(i)+(s32)c->bh)return i;
  return NO_HIT;
 }
@@ -286,12 +299,13 @@ static u32 mouse(void){
   pointer_hide();x->px=nx;x->py=ny;pointer_show();
   u32 h=hit(x->px,x->py);
   if(h!=x->hover){u32 was=x->hover;x->hover=h;
-   if(was==HOVER_CLOSE||h==HOVER_CLOSE)paint_close();
+   if(was==HOVER_CLOSE||h==HOVER_CLOSE||was==HOVER_MIN||h==HOVER_MIN)paint_close();
    if(was<N_TOOLS)paint_button(was);if(h<N_TOOLS)paint_button(h);}
  }
  u32 b=raton->buttons,pressed=b&~x->buttons&1;x->buttons=b;if(!pressed)return 0;
  u32 h=hit(x->px,x->py);
  if(h==HOVER_CLOSE)return 1;
+ if(h==HOVER_MIN){pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h<N_TOOLS){select_btn(h);return run_tool(h);}
  return 0;
 }

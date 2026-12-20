@@ -25,6 +25,7 @@ static u8 *sink_mem;
 #define ROWS 20
 #define CELLS 200u
 #define HOVER_CLOSE 100u
+#define HOVER_MIN 101u
 #define HOVER_NEW 101u
 #define NO_HIT 255u
 /* What a cell shows: its colour (0 empty, 1-7) and these marks. Only changed cells are painted. */
@@ -238,6 +239,16 @@ static void paint_side(void){
  for(u32 k=0;k<6&&hy+16*s<=Y+H;k++,hy+=18*s)font_text(X+4*s,hy,HELP[k],0x7d86b8u,(u32)s);
  tile_end();
 }
+/* 2026-12-18: "-", to minimise (include/minimo.h). */
+static s32 min_x(void){return close_x()-30*S_;}
+static void paint_min(void){
+ if(!ventana_puede())return;
+ s32 x=min_x(),y=close_y(),d=CLOSE_D*S_;int on=CTX->hover==HOVER_MIN;
+ tile_begin((u32)x,(u32)y,(u32)d,(u32)d);
+ rr_fill(x,y,d,d,d/2,0xffffffu,0xffffffu,on?90:20);
+ rr_fill(x+d*3/10,y+d/2-S_,d-2*(d*3/10),2*S_,0,on?0xffffffu:0xc8d6eeu,on?0xffffffu:0xc8d6eeu,255);
+ tile_end();
+}
 static void paint_close(void){
  struct Ctx *c=CTX;s32 x=close_x(),y=close_y(),d=CLOSE_D*S_;
  tile_begin((u32)x,(u32)y,(u32)d,(u32)d);
@@ -245,6 +256,7 @@ static void paint_close(void){
  if(on)rr_fill(x,y,d,d,d/2,0xf0524bu,0xc42b1cu,255);else rr_fill(x,y,d,d,d/2,0xffffffu,0xffffffu,20);
  s32 a=d*3/10,b=d-a;u32 col=on?0xffffffu:0xc8d6eeu;line(x+a,y+a,x+b-1,y+b-1,S_,col);line(x+b-1,y+a,x+a,y+b-1,S_,col);
  tile_end();
+ paint_min();
 }
 /* ---- The game ---- */
 static void spawn(void){
@@ -326,6 +338,7 @@ static u32 keys(void){
 static u32 hit(u32 fx,u32 fy){
  struct Ctx *c=CTX;if(fx<c->ox||fy<c->oy)return NO_HIT;s32 x=(s32)(fx-c->ox),y=(s32)(fy-c->oy),d=CLOSE_D*S_;
  if(x>=close_x()&&x<close_x()+d&&y>=close_y()&&y<close_y()+d)return HOVER_CLOSE;
+ if(x>=min_x()&&x<min_x()+d&&y>=close_y()&&y<close_y()+d&&ventana_puede())return HOVER_MIN;
  if(x>=new_x()&&x<new_x()+NEW_W*S_&&y>=new_y()&&y<new_y()+NEW_H*S_)return HOVER_NEW;
  return NO_HIT;
 }
@@ -334,11 +347,12 @@ static int mouse(void){
  if(nx!=x->px||ny!=x->py){
   pointer_hide();x->px=nx;x->py=ny;pointer_show();
   u32 h=hit(x->px,x->py);
-  if(h!=x->hover){u32 was=x->hover;x->hover=h;if(was==HOVER_CLOSE||h==HOVER_CLOSE)paint_close();if(was==HOVER_NEW||h==HOVER_NEW)paint_side();}
+  if(h!=x->hover){u32 was=x->hover;x->hover=h;if(was==HOVER_CLOSE||h==HOVER_CLOSE||was==HOVER_MIN||h==HOVER_MIN)paint_close();if(was==HOVER_NEW||h==HOVER_NEW)paint_side();}
  }
  u32 b=raton->buttons,pressed=b&~x->buttons&1;x->buttons=b;if(!pressed)return 0;
  u32 h=hit(x->px,x->py);
  if(h==HOVER_CLOSE){x->closing=1;return 1;}
+ if(h==HOVER_MIN){if(!x->paused)pause();pointer_hide();ventana_minimizar();pointer_show();return 0;}
  if(h==HOVER_NEW)restart();
  return 0;
 }

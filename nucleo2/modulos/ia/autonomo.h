@@ -36,7 +36,7 @@ static struct AuState *au(void){struct AuState *a=S->aut;if(!a){a=pal_alloc(size
 /* ---- Files ---- */
 static u32 au_read(const char *name,char *to,u32 cap){
  struct Disk d;u32 n=0;if(!disk_open(&d))return 0;
- if(super_ok(&d)&&dir_load(&d)){u32 k=dir_find(name);if(k!=MAX_FILES&&DIR[k].bytes<=cap&&file_get(&d,k,(u8 *)to,DIR[k].bytes))n=(u32)DIR[k].bytes;}
+ if(super_ok(&d)&&dir_load(&d)){u32 k=dir_find(name);if(k!=DISCO_NADA&&DIR[k].bytes<=cap&&file_get(&d,k,(u8 *)to,DIR[k].bytes))n=(u32)DIR[k].bytes;}
  disk_close(&d);return n;
 }
 static void au_write(const char *name,const char *from,u32 n){struct Disk d;if(!disk_open(&d))return;if(super_ok(&d)&&dir_load(&d))file_put(&d,name,(const u8 *)from,n);disk_close(&d);}
@@ -171,10 +171,12 @@ static void au_paint(const char *now){
  for(u32 j=0;j<H;j++){u32 *d=(u32 *)(V->virt+(u64)j*V->pitch);const u32 *q=au_back+(u64)j*W;u64 c=W;__asm__ volatile("rep movsl":"+D"(d),"+S"(q),"+c"(c)::"memory");}
  w_ptr_show();
 }
+static u32 au_lama;
 static void au_paint_now(const char *now){
  struct AuState *a=au();u32 s=W_S,W=V->width,H=V->height,cols=(W-28*s)/(8*s);if(cols>AU_COLS-1)cols=AU_COLS-1;
  int direct=!S->wtgt;if(direct)w_ptr_hide();
  w_rect(0,0,W,W_TH,W_BAR);w_rect(0,W_TH-s,W,s,W_LINE);w_str(14*s,(W_TH-16*s)/2,a->mine?"IA - Investigaci\xa2n: los temas que t\xa3 propones":"IA - Automatizaci\xa2n: investiga su cola de temas",W_TEXTC,W_BAR,70);
+ if(au_lama){w_rect(W-44*s,0,44*s,W_TH-s,W_CLOSE);w_str(W-26*s,(W_TH-16*s)/2,"X",0xffffffu,W_CLOSE,1);w_rect(W-72*s,W_TH/2,12*s,2*s,0xffffffu);}
  u32 y=W_TH+10*s;char t[120];u32 k=fmt_s(t,0,"Aprendido en esta sesi\xa2n: ");k=fmt(t,k,a->learned);k=fmt_s(t,k,"   Ya sab\xa1" "a: ");k=fmt(t,k,a->known);k=fmt_s(t,k,"   Temas pendientes: ");
  u32 pend=0;for(u32 i=0;i<a->qlen;i++)if(a->q[i]=='\n')pend++;k=fmt(t,k,pend);t[k]=0;
  w_rect(0,y-4*s,W,22*s,W_BG);w_str(14*s,y,t,W_SOFT,W_BG,cols);y+=24*s;
@@ -195,8 +197,17 @@ static void au_mouse(void){struct WinPtr *p=WP;if(!MOUSE||!MOUSE->ready)return;s
  * and a proposal typed during a long download lost its spaces and its Enter (user, 2026-11-12). A key that stops
  * it is kept in stopk for the loop. */
 static int au_poll_keys(void){struct AuState *a=S->aut;if(!a)return 0;if(!a->stopk)a->stopk=au_keys(&a->shift,&a->dead);return a->stopk!=0;}
+/* 2026-12-18: "-" and X in the window of the lamas. "-" stops it as Esc does (its queue is on the disk) and leaves
+ * it in their footer ("ia.estudio" = 1, or 2 for Investigacion); back there it goes on with what is pending. */
+static u32 au_but;
+static u32 au_boton(void){
+ struct WinPtr *p=WP;if(!au_lama||!MOUSE||!MOUSE->ready)return 0;
+ u32 b=MOUSE->buttons,down=b&~au_but&1,w=V->width;au_but=b;if(!down||p->y>=W_TH||p->x<w-88*W_S)return 0;
+ if(p->x<w-44*W_S)LET_IN(K->publish("ia.estudio",1+au()->mine));
+ return 1;
+}
 static u32 au_keys(u32 *shift,u32 *dead){
- struct AuState *a=au();au_mouse();
+ struct AuState *a=au();au_mouse();if(au_boton())return 1;
  for(int kk;(kk=scan_next())>=0;){
   u8 k=(u8)kk;
   if(k==0x2a||k==0x36){*shift=1;continue;}if(k==0xaa||k==0xb6){*shift=0;continue;}if(k>=0x80||k==0xe0)continue;
@@ -298,7 +309,7 @@ static void cmd_autonomo(u32 from,u32 mine){
  a->qlen=au_read(AU_QUEUE,a->q,AU_QUEUE_BYTES);a->loglen=au_read(AU_LOG,a->log,AU_LOG_BYTES);a->nrows=0;a->learned=0;a->known=0;a->tn=0;a->shift=a->dead=a->stopk=0;
  /* The first time it studies by itself, its own PC goes in the queue too, behind the user's topics. */
  /* Each time (2026-11-30): new base topics reach a queue that was already full; what it studied is skipped. */
- a->mine=mine;if(!mine)au_seed();
+ a->mine=mine;if(!mine)au_seed();au_lama=from==AU_LAMA;au_but=MOUSE?MOUSE->buttons:0;LET_IN(K->publish("ia.estudio",0));
  S->silent=1;S->sink=TO_WINDOW;S->au_on=1;
  struct WinPtr *p=WP;memset(p,0,sizeof(*p));p->x=MOUSE&&MOUSE->ready?(u32)MOUSE->x:V->width/2;p->y=MOUSE&&MOUSE->ready?(u32)MOUSE->y:V->height/2;
  scan_drop();
