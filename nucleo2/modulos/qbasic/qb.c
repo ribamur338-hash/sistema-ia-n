@@ -13,9 +13,17 @@
 #include "qb_print.h"
 #include "qb_key.h"
 #include "qb_stmt.h"
+/* 2026-12-20: what does not need speed goes small, so the module stays in its place on the disk */
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#include "qb_mas.h"
+#pragma clang attribute pop
 #include "qb_run.h"
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
 #include "qb_file.h"
+#pragma clang attribute pop
 #include "qb_gfx.h"
 #include "qb_snd.h"
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
 #include "qb_ide.h"
 #include "qb_ayuda.h"
+#pragma clang attribute pop

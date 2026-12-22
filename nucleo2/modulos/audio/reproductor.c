@@ -140,3 +140,77 @@ u64 reproductor(const struct Kapi *k) {
 	list_free();
 	return 0;
 }
+
+/* ---- Configuración > Sonido (2026-12-22, user: "un control para controlar volumen, el sonido que entra por micrófono y
+ * de salida por altavoces"): two bars, dragged or moved with the arrows, a button that silences each, and what the
+ * microphone hears now. Both volumes are kept on the disk when the window closes. ---- */
+u32 a_escuchando(void);
+static u32 cy_(u32 i) { return TH + 34 * S1 + i * 150 * S1; }
+static u32 cx0(void) { return 40 * S1; }
+static u32 cw_(void) { return P.width - 40 * S1 - 90 * S1 - cx0(); }
+static void meter(struct Audio *a, int hears) {
+	u32 y = cy_(1) + 76 * S1, w = cw_(), v = hears ? a->nivel : 0, n = 0; for (u32 t = v; t > 1; t = t * 3 / 4) n++;   /* by ear: each step a quarter less */
+	if (n > 36) n = 36; u32 f = w * n / 36, c = v > 30000 ? 0xff5a4a : n > 20 ? C_PLAY : C_SOFT;
+	fill(cx0(), y, f, 8 * S1, c); fill(cx0() + f, y, w - f, 8 * S1, 0x1b3550);
+	fill(cx0(), y + 14 * S1, w, 16 * S1, C_BG);
+	str(cx0(), y + 14 * S1, !hears ? "No encuentro ning\243n micr\242fono" : !a->vol_mic ? "Micr\242fono en silencio" : v > 30000 ? "Demasiado alto: baja el micr\242fono" : n > 20 ? "Se te oye bien" : "Habla: aqu\241 se ve lo que oye", v > 30000 ? 0xff5a4a : C_SOFT, C_BG, w / CW);
+}
+static void slider(struct Audio *a, u32 i, u32 on, u32 val) {
+	u32 y = cy_(i), w = cw_(), f = w * val / 100; char t[16]; u32 k = put_dec(t, 0, val, 1); k = put_s(t, k, " %"); t[k] = 0; (void)a;
+	fill(0, y - 6 * S1, P.width, 72 * S1, C_BG);
+	str(cx0(), y, i ? "Micr\242fono (lo que entra)" : "Altavoces (lo que sale)", on ? C_LINE : C_TEXT, C_BG, 40);
+	fill(cx0(), y + 32 * S1, f, 12 * S1, val ? C_LINE : C_SOFT); fill(cx0() + f, y + 32 * S1, w - f, 12 * S1, 0x1b3550);
+	u32 kx = cx0() + f > 6 * S1 ? cx0() + f - 6 * S1 : 0; fill(kx, y + 26 * S1, 12 * S1, 24 * S1, on ? 0xffffff : C_TEXT);
+	str(cx0() + w + 16 * S1, y + 30 * S1, t, C_TEXT, C_BG, 6);
+	u32 bx = cx0() + w - 90 * S1; fill(bx, y - 4 * S1, 90 * S1, 22 * S1, C_SEL); str(bx + 9 * S1, y - 1 * S1, val ? "Silenciar" : "Activar", 0xffffff, C_SEL, 9);
+}
+u64 control_sonido(const struct Kapi *k) {
+	if (!ventana_abrir(k)) return 1;
+	struct Audio *a = (struct Audio *)k->find("audio"); if (!a || a->magic != AUDIO_MAGIC || a->version < 3) return 1;
+	S1 = P.width >= 1600 ? 2 : 1; CW = 8 * S1; TH = 30 * S1; RH = 18 * S1; FH = 24 * S1;
+	fill(0, 0, P.width, P.height, C_BG); k->publish("lamas.f1", 0); bar_top("Sonido");
+	bar_foot("Arrastra las barras, o flechas: arriba y abajo eligen, izquierda y derecha cambian. Esc: volver.");
+	u32 mine = !a_escuchando(); int hears = a->entrada && a->escuchar(1);
+	u32 row = 0, drag = 2, before[2] = {a->vol, a->vol_mic}, first[2] = {a->vol, a->vol_mic};
+	if (!before[0]) before[0] = 60; if (!before[1]) before[1] = 50;
+	slider(a, 0, 1, a->vol); slider(a, 1, 0, a->vol_mic); meter(a, hears);
+	str(cx0(), cy_(0) + 76 * S1, a->listo ? "Al soltar la barra suena un tono para que oigas c\242mo queda" : a->error, C_SOFT, C_BG, cw_() / CW);
+	if (raton->ready) ptr_show(raton->x, raton->y);
+	u32 buttons = raton->buttons; u64 seen = raton->packets, last = k->ticks(), save = 0; int beep = 0;
+	for (;;) {
+		u32 v[2] = {a->vol, a->vol_mic}; int set = -1; u32 nv = 0;
+		if (raton->packets != seen) {
+			seen = raton->packets; int x = raton->x, y = raton->y; u32 b = raton->buttons, down = (b & 1) && !(buttons & 1); buttons = b;
+			if (x != px || y != py) { ptr_hide(); ptr_show(x, y); }
+			if (down) {
+				if ((u32)y < TH && (u32)x >= P.width - 44 * S1) break;
+				if ((u32)y < TH && (u32)x >= P.width - 88 * S1 && ventana_puede()) {
+					if (hears && mine) a->escuchar(0); if (v[0] != first[0] || v[1] != first[1]) { a->guardar(); first[0] = v[0]; first[1] = v[1]; }
+					ptr_hide(); ventana_minimizar(); mine = !a_escuchando(); hears = a->entrada && a->escuchar(1); ptr_show(raton->x, raton->y); seen = raton->packets; buttons = raton->buttons; continue; }
+				for (u32 i = 0; i < 2; i++) { u32 yy = cy_(i), bx = cx0() + cw_() - 90 * S1;
+					if ((u32)y >= yy - 4 * S1 && (u32)y < yy + 18 * S1 && (u32)x >= bx && (u32)x < bx + 90 * S1) { set = (int)i; row = i; if (v[i]) { before[i] = v[i]; nv = 0; } else nv = before[i]; }
+					else if ((u32)y >= yy + 20 * S1 && (u32)y < yy + 56 * S1 && (u32)x + 10 * S1 >= cx0() && (u32)x < cx0() + cw_() + 10 * S1) drag = i; }
+			}
+			if (drag < 2) {
+				if (b & 1) { int d = x - (int)cx0(); if (d < 0) d = 0; nv = ((u32)d * 100 + cw_() / 2) / cw_(); if (nv > 100) nv = 100; set = (int)drag; row = drag; }
+				else { if (!drag) beep = 1; drag = 2; }
+			}
+		}
+		int c = tecla_cruda();
+		if (c == 0x3b) { k->publish("lamas.f1", 1); break; }
+		if (c == 0x01) break;
+		if (c == 0x48 || c == 0x50) { row = c == 0x50; ptr_hide(); slider(a, 0, !row, v[0]); slider(a, 1, row, v[1]); ptr_show(raton->x, raton->y); }
+		if (c == 0x4b) { set = (int)row; nv = v[row] > 5 ? v[row] - 5 : 0; beep = !row; }
+		if (c == 0x4d) { set = (int)row; nv = v[row] < 95 ? v[row] + 5 : 100; beep = !row; }
+		if (set >= 0 && nv != v[set]) { if (set) a->volumen_mic(nv); else a->volumen(nv); ptr_hide(); slider(a, 0, !row, a->vol); slider(a, 1, row, a->vol_mic); ptr_show(raton->x, raton->y); }
+		if (beep && a->listo && a->en_cola() < 20) { static short t[4800]; for (u32 i = 0; i < 4800; i++) { u32 p = i % 80; int s = p < 40 ? (int)p * 500 - 10000 : (int)(80 - p) * 500 - 10000; t[i] = (short)(i < 480 ? s * (int)i / 480 : i > 4320 ? s * (int)(4800 - i) / 480 : s); } a->escribir(t, 4800, 48000, 1); }
+		beep = 0;
+		if (k->ticks() - last >= 100) { last = k->ticks(); int h = px >= 0, ox = px, oy = py; if (h) ptr_hide(); meter(a, hears); if (h) ptr_show(ox, oy); }
+		if (c < 0) k->dormir(10);
+	}
+	(void)save;
+	if (hears && mine) a->escuchar(0);
+	if (a->vol != first[0] || a->vol_mic != first[1]) a->guardar();
+	ptr_hide(); teclas_vaciar(); while (k->trykey() >= 0) {}
+	return 0;
+}

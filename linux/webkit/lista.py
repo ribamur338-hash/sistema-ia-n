@@ -20,7 +20,7 @@ for d in ['etc/fonts', 'usr/share/fonts/liberation', 'usr/share/fontconfig/conf.
     extra += [str(p.relative_to(R)).replace('\\', '/') for p in (R / d).rglob('*') if p.is_file()]
 extra += [f'usr/share/fonts/dejavu/DejaVu{s}.ttf' for s in ['Sans', 'Sans-Bold', 'Sans-Oblique', 'Sans-BoldOblique', 'Serif', 'Serif-Bold', 'Serif-Italic', 'SansMono', 'SansMono-Bold']]
 extra += ['etc/ssl/certs/ca-certificates.crt', 'usr/share/glib-2.0/schemas/gschemas.compiled', 'usr/share/icu/74.2/icudt74l.dat']
-out = [f'{H / "wk"}=wk2', f'{LC}=lib/ld-musl-x86_64.so.1', f'{LC}=lib/libc.musl-x86_64.so.1']
+out = [f'{H / "wk"}=wk3', f'{LC}=lib/ld-musl-x86_64.so.1', f'{LC}=lib/libc.musl-x86_64.so.1']
 for n in dict.fromkeys(names + extra):
     if (R / n).is_file(): out.append(f'{R / n}={n}')
     else: print('no existe', n)

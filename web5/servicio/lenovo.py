@@ -12,6 +12,8 @@ to it over a local port.
   lenovo.py modulos          (sends the whole pack, modulos/modulos.espera, to the HP's waiting room)
   lenovo.py parche           (sends only what changed, modulos/parche.espera)
   lenovo.py salir
+
+The laptop (2026-12-22) has its own key, clave_portatil.bin: escuchar --portatil, partes --portatil.
 """
 import argparse, hashlib, hmac, json, os, select, socket, struct, sys, threading, time
 from pathlib import Path
@@ -20,6 +22,13 @@ R = Path(__file__).resolve().parent
 CONTROL = 8766
 CHUNK = 256 * 1024
 READ = 128 * 1024
+
+
+def progress(name, done, total, start, state=''):
+    """One line on how a file to the HP goes: printed and kept in progreso.txt (2026-12-21)."""
+    took = max(time.time() - start, .001); speed = done / took; left = (total - done) / speed if speed else 0
+    line = f'{name}: {done >> 20} de {total >> 20} MiB ({100 * done // max(total, 1)} %), {speed / 1024:.0f} KiB/s, quedan {int(left // 60)} min {int(left % 60)} s {state}'.strip()
+    print(line, flush=True); (R / 'progreso.txt').write_text(line + '\n', encoding='utf-8'); progress.last = time.time()
 
 
 def set_ack_every_segment(s):
@@ -116,7 +125,12 @@ def answer(link, req):
                     break
                 r = link.order(b'TROZO\0\0\0' + part).decode('latin-1')
                 if not r.startswith('OK'):
+                    progress(req['nombre'], f.tell(), total, start, 'CORTADO: ' + r.strip())
                     return {'texto': r}
+                # 2026-12-21 (user: no one sees how a load goes): how far it is, in the log and in progreso.txt.
+                if time.time() - getattr(progress, 'last', 0) > 10:
+                    progress(req['nombre'], f.tell(), total, start)
+        progress(req['nombre'], total, total, start, 'TERMINADO')
         r = link.order(b'fin').decode('latin-1')
         took = time.time() - start
         return {'texto': f'{r}{total} bytes en {took:.1f} s ({total / max(took, .001) / 1024:.0f} KiB/s)\n'}
@@ -139,7 +153,7 @@ def answer(link, req):
 
 
 def listen(args):
-    link = Link((R / 'clave.bin').read_bytes())
+    link = Link((R / ('clave_portatil.bin' if args.portatil else 'clave.bin')).read_bytes())
     control = socket.socket()
     control.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE if os.name == 'nt' else socket.SO_REUSEADDR, 1)
     control.bind(('127.0.0.1', CONTROL))
@@ -210,6 +224,7 @@ def main():
     e = sub.add_parser('escuchar')
     e.add_argument('--puerto', type=int, default=8765)
     e.add_argument('--hp')
+    e.add_argument('--portatil', action='store_true')
     sub.add_parser('orden').add_argument('texto', nargs='+')
     q = sub.add_parser('poner')
     q.add_argument('archivo')
@@ -220,18 +235,18 @@ def main():
     sub.add_parser('modulos')
     sub.add_parser('parche')
     sub.add_parser('salir')
-    sub.add_parser('partes')
+    sub.add_parser('partes').add_argument('--portatil', action='store_true')
     a = p.parse_args()
     if a.cmd == 'partes':
         # 2026-11-20: the update by parts (nucleo2/parte.py) by the service: signed here, the key stays here.
-        img = (R.parents[2] / 'SystemAI_PARTES.img').read_bytes()[2048 * 512:]
+        img = (R.parents[2] / ('SystemAI_PARTES_PORTATIL.img' if a.portatil else 'SystemAI_PARTES.img')).read_bytes()[2048 * 512:]
         count = struct.unpack_from('<I', img, 8)[0]
         assert img[:8] == b'SAIPARTE'
         blocks = [struct.unpack_from('<I', img, 512 + 12 * i)[0] for i in range(count)]
         assert all((b + 1) * 32 <= 65535 for b in blocks), 'el bloque de la clave no viaja por la red'
         body = img[:64 * 512 + count * 32 * 512]
         out = R / 'partes.espera'
-        out.write_bytes(body + hmac.new((R / 'clave.bin').read_bytes(), b'PTE' + body, hashlib.sha256).digest())
+        out.write_bytes(body + hmac.new((R / ('clave_portatil.bin' if a.portatil else 'clave.bin')).read_bytes(), b'PTE' + body, hashlib.sha256).digest())
         request(op='poner', archivo=str(out), nombre='modulos.espera')
         request(op='orden', orden='aplicar')
         return

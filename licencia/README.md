@@ -6,6 +6,12 @@ Sistema operativo propio para PC x86-64: núcleo en ensamblador, módulos en C e
 
 ![Las lamas: todas las aplicaciones](capturas/lamas.png)
 
+## Nuevo hito: ya funciona en dos PC (22 de diciembre de 2026)
+
+Sistema IA Ñ ya no depende de un solo equipo. Se ha instalado desde un USB en un segundo PC, un portátil actual, y allí funcionan su Wi-Fi interno, el panel táctil, el sonido, el micrófono, la batería, el navegador y la IA.
+
+## Datos básicos
+
 - **Versión:** 1.0, del 17 de diciembre de 2026: la primera que se reparte con licencia libre. Las siguientes serán 1.1, 1.2… para mejoras y 2.0 para cambios grandes.
 - **Autor:** Roberto Ibañez Murillo, con la ayuda de Codex (OpenAI) y Claude (Anthropic). Ver `AUTORES.md`.
 - **Licencia:** GNU GPL versión 3 o posterior. Ver `LICENSE`. Las piezas de otros autores, en `TERCEROS.md`.
@@ -32,9 +38,18 @@ El resultado es `SystemAI_UEFI.img`. Arranca por UEFI y por BIOS, y no lleva la 
 
 ## En qué equipos funciona
 
-**Probado en un PC real:** solo en un HP de sobremesa con chipset Intel Q87, arranque por BIOS, disco SATA, red Intel I217-LM, sonido Intel HD Audio y un adaptador Wi-Fi USB con chip Realtek RTL8811CU.
+**Probado en dos PC reales:**
 
-**La imagen para otros PC (`SystemAI_UEFI.img`) solo se ha probado en QEMU.** Si la pruebas en un PC real, cuenta en Issues qué equipo es y qué ha pasado.
+- **HP de sobremesa** con chipset Intel Q87: arranque por BIOS, disco SATA, red Intel I217-LM, sonido Intel HD Audio y un adaptador Wi-Fi USB con chip Realtek RTL8811CU.
+- **Portátil HP 15-fc1002nsx** (AMD Ryzen 5 7520U, 16 GB), con la imagen para otros PC (`SystemAI_UEFI.img`): arranque UEFI, disco NVMe, Wi-Fi interno Realtek RTL8852BT, panel táctil ELAN por I2C, sonido, micrófono interno AMD y nivel de la batería.
+
+En cualquier otro equipo está sin probar. Si lo pruebas, cuenta en Issues qué equipo es y qué ha pasado.
+
+**Wi-Fi interno RTL8852BT:** necesita el firmware de Realtek, que no va en este paquete. Descarga `rtw89/rtw8852bt_fw.bin` del proyecto linux-firmware y ponlo en `nucleo2/otros_pc/wifi2/` antes de crear la imagen. Sin ese archivo, la imagen se crea igual, pero sin ese Wi-Fi.
+
+**Batería:** de momento solo se lee en ese modelo de portátil.
+
+Además del equipo real, esto es lo probado en QEMU y lo que está escrito pero sin probar:
 
 | | Probado en QEMU | Escrito, sin probar |
 |---|---|---|
@@ -45,7 +60,7 @@ El resultado es `SystemAI_UEFI.img`. Arranca por UEFI y por BIOS, y no lleva la 
 
 **Hace falta:** un procesador x86-64. Para la IA y la voz, uno con AVX2 (2013 o posterior) y memoria de sobra para el modelo.
 
-**No funciona todavía:** Secure Boot (hay que desactivarlo), discos en modo RAID o con sectores de 4096 bytes, la Wi-Fi interna de los portátiles, los paneles táctiles I2C y los puertos USB de equipos sin xHCI.
+**No funciona todavía:** Secure Boot (hay que desactivarlo), discos en modo RAID o con sectores de 4096 bytes, la Wi-Fi interna con otros chips, los paneles táctiles que no sean como el probado y los puertos USB de equipos sin xHCI.
 
 ## Instalar en un disco
 

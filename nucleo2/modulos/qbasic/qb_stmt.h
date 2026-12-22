@@ -10,7 +10,7 @@ static int stmt_snd(int k);               /* qb_snd.h: BEEP SOUND PLAY */
 static void file_input_items(int n, int line); static void files_close_all(void);
 static void stmt_on_event(void);              /* qb_run.h: ON TIMER / ON KEY ... GOSUB */
 
-struct ForF { LV lv; double lim, step; int32_t body, skip; Frame *f; };
+struct ForF { LV lv; double lim, step; int32_t body, skip; Frame *f; Arr *each; int64_t at; };   /* each: FOR EACH x IN a() */
 static struct ForF fors[256]; static int nfor;
 struct GosF { int32_t ret; Frame *f; };
 static struct GosF gos[512]; static int ngos;
@@ -60,7 +60,9 @@ static void parse_as(int *t, int *rt, int *fix) {
 
 /* ---- The blocks, once, before running ---- */
 enum { B_IF = 1, B_FOR, B_WHILE, B_DO, B_SELECT, B_SUB, B_FUNC, B_DEF, B_TYPE };
-struct Blk { int kind; int32_t tok, last; int32_t ex[64]; int nex; };
+struct Blk { int kind; int32_t tok, last, ex; };      /* ex: the last of its EXIT, ELSEIF, CASE..., chained by link (0 none) */
+static int mas_continue(int32_t i), mas_each(void), mas_in(void); static V arr_at(Arr *a, int64_t i); static Arr *arr_arg(void);   /* qb_mas.h */
+static void sel_drop(int32_t n) { for (int32_t k = n & 0xffff; k-- > 0 && nsel; ) vfree(&selv[--nsel]); for (n >>= 16; n-- > 0 && nfor && fors[nfor - 1].f == F; ) nfor--; }
 static int stmt_start_at(int32_t i) {
 	if (i == 0) return 1;
 	int k = T[i - 1].k;
@@ -116,7 +118,7 @@ static void make_proc(int32_t at, int kind) {
 static void structure(void) {
 	jmp = qalloc(sizeof(int32_t) * (uint64_t)nt); jend = qalloc(sizeof(int32_t) * (uint64_t)nt);
 	line_label = qalloc(sizeof(int32_t) * (uint64_t)nt);
-	struct Blk *st = qalloc(sizeof(struct Blk) * 256); int n = 0;
+	struct Blk *st = qalloc(sizeof(struct Blk) * 256); int n = 0; int32_t *link = qalloc(sizeof(int32_t) * (uint64_t)nt);
 	int sl_if = 0;                     /* a single-line IF on this line: its ELSE is not a block's */
 	int32_t numbered = 0;
 	for (int32_t i = 0; i < nt; i++) {
@@ -130,52 +132,54 @@ static void structure(void) {
 		switch (k) {
 		case K_IF: {
 			int32_t j = i; while (T[j].k != K_THEN && T[j].k != K_GOTO && T[j].k != TK_EOL) j++;
-			if (T[j].k == K_THEN && T[j + 1].k == TK_EOL) { if (n >= 256) qerr(E_BLOCK); st[n].kind = B_IF; st[n].tok = i; st[n].last = i; st[n].nex = 0; n++; }
+			if (T[j].k == K_THEN && T[j + 1].k == TK_EOL) { if (n >= 256) qerr(E_BLOCK); st[n].kind = B_IF; st[n].tok = i; st[n].last = i; st[n].ex = 0; n++; }
 			else sl_if = 1;
 			break; }
-		case K_ELSEIF: NEED(B_IF); jmp[st[n - 1].last] = i; st[n - 1].last = i; if (st[n - 1].nex < 64) st[n - 1].ex[st[n - 1].nex++] = i; break;
+		case K_ELSEIF: NEED(B_IF); jmp[st[n - 1].last] = i; st[n - 1].last = i; link[i] = st[n - 1].ex; st[n - 1].ex = i; break;
 		case K_ELSE:
 			if (sl_if || T[i - 1].k == K_THEN || T[i - 1].k == K_ELSE) break;
 			if (T[i - 1].k != TK_EOL && T[i - 1].k != ':') break;
-			NEED(B_IF); jmp[st[n - 1].last] = i; st[n - 1].last = i; if (st[n - 1].nex < 64) st[n - 1].ex[st[n - 1].nex++] = i; break;
+			NEED(B_IF); jmp[st[n - 1].last] = i; st[n - 1].last = i; link[i] = st[n - 1].ex; st[n - 1].ex = i; break;
 		case K_FOR: case K_WHILE: case K_DO:
 			if (n >= 256) qerr(E_BLOCK);
-			st[n].kind = k == K_FOR ? B_FOR : k == K_WHILE ? B_WHILE : B_DO; st[n].tok = i; st[n].nex = 0; n++; break;
+			st[n].kind = k == K_FOR ? B_FOR : k == K_WHILE ? B_WHILE : B_DO; st[n].tok = i; st[n].ex = 0; n++; break;
 		case K_NEXT: {
 			int32_t j = i + 1;
-			if (T[j].k != TK_ID) { NEED(B_FOR); n--; jmp[st[n].tok] = j; for (int e = 0; e < st[n].nex; e++) jmp[st[n].ex[e]] = j; break; }
+			if (T[j].k != TK_ID) { NEED(B_FOR); n--; jmp[st[n].tok] = j; for (int32_t e = st[n].ex; e; e = link[e]) jmp[e] = T[e].k == TK_ID ? i : j; break; }
 			for (;;) {
-				NEED(B_FOR); n--; jmp[st[n].tok] = j + 1; for (int e = 0; e < st[n].nex; e++) jmp[st[n].ex[e]] = j + 1;
+				NEED(B_FOR); n--; jmp[st[n].tok] = j + 1; for (int32_t e = st[n].ex; e; e = link[e]) { if (T[e].k == TK_ID && j != i + 1) { pc = e; qerr(E_BLOCK); } jmp[e] = T[e].k == TK_ID ? i : j + 1; }
 				if (T[j + 1].k == ',' && T[j + 2].k == TK_ID) j += 2; else break;
 			}
 			break; }
-		case K_WEND: NEED(B_WHILE); n--; jmp[st[n].tok] = i; jmp[i] = st[n].tok; break;
-		case K_LOOP: NEED(B_DO); n--; jmp[st[n].tok] = i; jmp[i] = st[n].tok; for (int e = 0; e < st[n].nex; e++) jmp[st[n].ex[e]] = i; break;
-		case K_SELECT: if (n >= 256) qerr(E_BLOCK); st[n].kind = B_SELECT; st[n].tok = i; st[n].last = i; st[n].nex = 0; n++; break;
-		case K_CASE: NEED(B_SELECT); jmp[st[n - 1].last] = i; st[n - 1].last = i; if (st[n - 1].nex < 64) st[n - 1].ex[st[n - 1].nex++] = i; break;
+		case K_WEND: NEED(B_WHILE); n--; jmp[st[n].tok] = i; jmp[i] = st[n].tok; for (int32_t e = st[n].ex; e; e = link[e]) jmp[e] = T[e].k == TK_ID ? i : i + 1; break;
+		case K_LOOP: NEED(B_DO); n--; jmp[st[n].tok] = i; jmp[i] = st[n].tok; for (int32_t e = st[n].ex; e; e = link[e]) jmp[e] = i; break;
+		case K_SELECT: if (n >= 256) qerr(E_BLOCK); st[n].kind = B_SELECT; st[n].tok = i; st[n].last = i; st[n].ex = 0; n++; break;
+		case K_CASE: NEED(B_SELECT); jmp[st[n - 1].last] = i; st[n - 1].last = i; link[i] = st[n - 1].ex; st[n - 1].ex = i; break;
+		case TK_ID: if (!mas_continue(i)) break;       /* CONTINUE FOR, DO, WHILE */
+			/* fall through */
 		case K_EXIT: {
-			int want = T[i + 1].k == K_FOR ? B_FOR : T[i + 1].k == K_DO ? B_DO : 0;
+			int want = T[i + 1].k == K_FOR ? B_FOR : T[i + 1].k == K_DO ? B_DO : T[i + 1].k == K_WHILE ? B_WHILE : 0;
 			if (!want) break;
 			int b = n - 1; while (b >= 0 && st[b].kind != want) b--;
 			if (b < 0) { pc = i; qerr(E_BLOCK); }
-			if (st[b].nex < 64) st[b].ex[st[b].nex++] = i;
+			link[i] = st[b].ex; st[b].ex = i; for (int q = b + 1; q < n; q++) { if (st[q].kind == B_SELECT) jend[i]++; else if (st[q].kind == B_FOR) jend[i] += 0x10000; }   /* the SELECT CASE and FOR it leaves open */
 			break; }
 		case K_SUB: case K_FUNCTION:
 			if (i && (T[i - 1].k == K_DECLARE || T[i - 1].k == K_EXIT || T[i - 1].k == K_END)) break;
 			if (n) { pc = i; qerr(E_BLOCK); }
 			make_proc(i, k == K_SUB ? B_SUB : B_FUNC);
-			st[n].kind = k == K_SUB ? B_SUB : B_FUNC; st[n].tok = i; st[n].nex = 0; n++; break;
+			st[n].kind = k == K_SUB ? B_SUB : B_FUNC; st[n].tok = i; st[n].ex = 0; n++; break;
 		case K_DEF:
 			if (T[i + 1].k != TK_ID) break;
 			make_proc(i, B_DEF);
 			if (procs[nprocs - 1].body < 0) { int32_t j = i; while (T[j].k != TK_EOL && T[j].k != TK_END) j++; jmp[i] = j; procs[nprocs - 1].end = j; }
-			else { st[n].kind = B_DEF; st[n].tok = i; st[n].nex = 0; n++; }
+			else { st[n].kind = B_DEF; st[n].tok = i; st[n].ex = 0; n++; }
 			break;
-		case K_TYPE: if (n >= 256) qerr(E_BLOCK); st[n].kind = B_TYPE; st[n].tok = i; st[n].nex = 0; n++; break;
+		case K_TYPE: if (n >= 256) qerr(E_BLOCK); st[n].kind = B_TYPE; st[n].tok = i; st[n].ex = 0; n++; break;
 		case K_END: {
 			int w = T[i + 1].k;
-			if (w == K_IF) { NEED(B_IF); n--; jmp[st[n].last] = i; jend[st[n].tok] = i; for (int e = 0; e < st[n].nex; e++) jend[st[n].ex[e]] = i; }
-			else if (w == K_SELECT) { NEED(B_SELECT); n--; jmp[st[n].last] = i; jend[st[n].tok] = i; for (int e = 0; e < st[n].nex; e++) jend[st[n].ex[e]] = i; }
+			if (w == K_IF) { NEED(B_IF); n--; jmp[st[n].last] = i; jend[st[n].tok] = i; for (int32_t e = st[n].ex; e; e = link[e]) jend[e] = i; }
+			else if (w == K_SELECT) { NEED(B_SELECT); n--; jmp[st[n].last] = i; jend[st[n].tok] = i; for (int32_t e = st[n].ex; e; e = link[e]) jend[e] = i; }
 			else if (w == K_SUB || w == K_FUNCTION || w == K_DEF) {
 				NEED(w == K_SUB ? B_SUB : w == K_FUNCTION ? B_FUNC : B_DEF); n--;
 				jmp[st[n].tok] = i;
@@ -186,7 +190,7 @@ static void structure(void) {
 		#undef NEED
 	}
 	if (n) { pc = st[n - 1].tok; stmt_pc = pc; qfree(st); qerr(st[n - 1].kind == B_FOR ? E_FOR_SIN_NEXT : st[n - 1].kind == B_WHILE ? E_WHILE : E_BLOCK); }
-	qfree(st);
+	qfree(st); qfree(link);
 }
 
 /* ---- Calls ---- */
@@ -206,7 +210,7 @@ static void read_args(Proc *p, struct Arg *a, int paren) {
 			Arr *ar = arr_find(id);
 			if (!ar) { int32_t lb[1] = {option_base}, ub[1] = {10}; ar = arr_make(id, default_type(id), 0, 0, 1, lb, ub); }
 			g->arr = ar;
-		} else if (TK == TK_ID && !isconst[T[pc].v] && !p->pa[i].byval && !(procof[T[pc].v] >= 0 && procs[procof[T[pc].v]].isfunc && !arr_find(T[pc].v))) {
+		} else if (TK == TK_ID && !mas_here() && !isconst[T[pc].v] && !p->pa[i].byval && !(procof[T[pc].v] >= 0 && procs[procof[T[pc].v]].isfunc && !arr_find(T[pc].v))) {
 			int32_t save = pc; LV l; parse_lv(&l);
 			if (TK == ',' || TK == ')' || (!paren && at_end())) { g->lv = l; g->byref = 1; }
 			else { pc = save; g->val = eval(); }
@@ -279,14 +283,17 @@ static V call_proc(Proc *p, int paren) {
 static V call_function(Proc *p) { return call_proc(p, 1); }
 
 /* ---- Assignment and the simple statements ---- */
+static int op_eq(int k) { return k == '+' || k == '-' || k == '*' || k == '/' || k == '\\' || k == '^'; }
 static void stmt_assign(void) {
 	LV l; parse_lv(&l);
+	int op = 0; if (op_eq(TK) && T[pc + 1].k == '=') { op = TK; pc++; }     /* += -= *= /= \= ^= (2026-12-20) */
 	expect('=');
-	V v = eval();
-	if (l.t == T_REC) {
-		/* a whole record from another of the same type */
-		qerr(E_TYPE);
+	if (l.t == T_REC) {          /* a whole record from another of the same type (2026-12-20: gave an error) */
+		LV o; parse_lv(&o); if (op || o.t != T_REC || o.rt != l.rt) qerr(E_TYPE);
+		mmove(l.b, o.b, (uint64_t)rtypes[l.rt].size); return;
 	}
+	V v = eval();
+	if (op) v = arith(op, lv_get(&l), v);
 	lv_set(&l, &v);
 }
 static void stmt_mid_assign(void) {
@@ -516,8 +523,20 @@ static void stmt_line_input(void) {
 /* ---- Flow ---- */
 static void do_next(void);
 static void after_skip(void) { if (TK == ',') { pc++; do_next(); } }
+static void for_push(const LV *l, double lim, double step, Arr *each) {
+	/* a FOR on the same variable already open (a GOTO back into the loop) is replaced */
+	for (int i = nfor - 1; i >= 0 && fors[i].f == F; i--) if (fors[i].lv.n == l->n && fors[i].lv.b == l->b && fors[i].lv.s == l->s) { nfor = i; break; }
+	if (nfor >= 256) qerr(E_STACK);
+	struct ForF *f = &fors[nfor++];
+	f->lv = *l; f->lim = lim; f->step = step; f->body = pc; f->skip = jmp[stmt_pc]; f->f = F; f->each = each; f->at = 0;
+}
 static void stmt_for(void) {
+	int each = mas_any && mas_each(); if (each) pc++;
 	LV l; parse_lv(&l);
+	if (each) {
+		if (!mas_in()) qerr(E_SYNTAX);
+		pc++; Arr *a = arr_arg(); V v = arr_at(a, 0); lv_set(&l, &v); for_push(&l, 0, 1, a); return;
+	}
 	if (!is_num(l.t)) qerr(E_TYPE);
 	expect('=');
 	V a = eval(); lv_set(&l, &a);
@@ -528,11 +547,7 @@ static void stmt_for(void) {
 	int32_t me = stmt_pc;
 	double v = l.n ? *l.n : bin_get(l.b, l.t);
 	if (step >= 0 ? v > lim : v < lim) { pc = jmp[me]; jumped = 1; if (TK == ',') { pc++; jumped = 0; do_next(); } return; }
-	/* a FOR on the same variable already open (a GOTO back into the loop) is replaced */
-	for (int i = nfor - 1; i >= 0 && fors[i].f == F; i--) if (fors[i].lv.n == l.n && fors[i].lv.b == l.b) { nfor = i; break; }
-	if (nfor >= 256) qerr(E_STACK);
-	struct ForF *f = &fors[nfor++];
-	f->lv = l; f->lim = lim; f->step = step; f->body = pc; f->skip = jmp[me]; f->f = F;
+	for_push(&l, lim, step, 0);
 }
 /* NEXT [v [, v...]]: from pc (after NEXT). */
 static void do_next(void) {
@@ -540,11 +555,16 @@ static void do_next(void) {
 		int idx = nfor - 1;
 		if (TK == TK_ID) {
 			LV l; parse_lv(&l);
-			while (idx >= 0 && fors[idx].f == F && !(fors[idx].lv.n == l.n && fors[idx].lv.b == l.b)) idx--;
+			while (idx >= 0 && fors[idx].f == F && !(fors[idx].lv.n == l.n && fors[idx].lv.b == l.b && fors[idx].lv.s == l.s)) idx--;
 			if (idx < 0 || fors[idx].f != F) qerr(E_NEXT_SIN_FOR);
 		} else if (idx < 0 || fors[idx].f != F) qerr(E_NEXT_SIN_FOR);
 		nfor = idx + 1;
 		struct ForF *f = &fors[idx];
+		if (f->each) {
+			if (++f->at < f->each->cnt) { V e = arr_at(f->each, f->at); lv_set(&f->lv, &e); pc = f->body; return; }
+			nfor = idx; if (accept(',')) continue;
+			return;
+		}
 		double v = (f->lv.n ? *f->lv.n : bin_get(f->lv.b, f->lv.t)) + f->step;
 		v = fit(v, f->lv.t);
 		if (f->lv.n) *f->lv.n = v; else bin_put(f->lv.b, f->lv.t, v);
@@ -566,10 +586,13 @@ static void stmt_if(void) {
 			int32_t nx = jmp[at];
 			if (T[nx].k == K_ELSEIF) {
 				pc = nx + 1;
-				if (cond_true()) { expect(K_THEN); return; }
+				if (cond_true()) {          /* the rest of the line runs too (2026-12-20: ELSEIF x THEN y = 1) */
+					expect(K_THEN); if (TK == TK_NUM) { go_to(label_target()); return; }
+					jumped = 1; return;
+				}
 				at = nx; continue;
 			}
-			if (T[nx].k == K_ELSE) { pc = nx + 1; return; }
+			if (T[nx].k == K_ELSE) { pc = nx + 1; jumped = 1; return; }
 			pc = nx + 2; return;      /* END IF */
 		}
 	}

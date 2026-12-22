@@ -24,6 +24,8 @@ for c in (H / 'uefi.c', OUT / 'uefi_fuente.c'):
 efi = OUT / 'BOOTX64.EFI'
 run(B / 'ld.lld.exe', '-m', 'i386pep', '-Xlink=-subsystem:efi_application', '-e', 'efi_main', '--dynamicbase', '-o', efi, *objs)
 app = efi.read_bytes()
+# The linker's date, always the same (2026-12-22): it changed the loader's sectors, and with them the update by parts.
+stamp = app[struct.unpack_from('<I', app, 60)[0] + 8:][:4]; assert app.count(stamp) == 2; app = app.replace(stamp, bytes.fromhex('6bb32a6b')); efi.write_bytes(app)
 
 START, SECTORS, SPC, RSV, ROOT = 3072, 0x9000 - 3072, 4, 4, 512   # 16 MiB, clusters of 2 KiB
 FATS = 64; DATA = RSV + 2 * FATS + ROOT // 16; clusters = (SECTORS - DATA) // SPC
@@ -69,7 +71,11 @@ while s < end:
 dat = struct.pack('<4sIII', b'INST', end, len(runs), 0) + b''.join(struct.pack('<II', a, n) + img[a * 512:(a + n) * 512] for a, n in runs)
 sys.path.insert(0, str(R.parent / 'web5' / 'servicio')); import parche
 mods = parche.parse(bytes(img[0x9000 * 512:65535 * 512])); boot = mods.pop(); assert boot[0] == b'ARRANQUE'
-mods += [((n + '.MOD').encode(), (OUT / 'otros' / (n + '.MOD')).read_bytes()) for n in ('INSTALAR', 'TARJETA2')] + [(b'INSTALAR.DAT', dat), (b'RED.DHCP', b'si\n'), boot]
+# The internal Wi-Fi (RTL8852BT) needs Realtek's firmware, which the source package does not carry (linux-firmware,
+# rtw89/rtw8852bt_fw.bin): without the file the image is made without that Wi-Fi.
+FW = R / 'otros_pc/wifi2/rtw8852bt_fw.bin'; WIFI2 = ('WIFI2',) if FW.exists() else ()
+if not WIFI2: print('Sin Wi-Fi interno: falta otros_pc/wifi2/rtw8852bt_fw.bin (linux-firmware, rtw89/)')
+mods += [((n + '.MOD').encode(), (OUT / 'otros' / (n + '.MOD')).read_bytes()) for n in ('INSTALAR', 'TARJETA2', 'PONHORA', *WIFI2, 'TACTIL', 'MICAMD', 'BATERIA')] + ([(b'RTW8852BT_FW', FW.read_bytes())] if WIFI2 else []) + [(b'INSTALAR.DAT', dat), (b'RED.DHCP', b'si\n'), boot]
 pack = parche.build(mods); assert parche.parse(pack) == mods and len(pack) <= 28671 * 512, len(pack)
 img[0x9000 * 512:65535 * 512] = pack.ljust(28671 * 512, b'\0')
 out = P / 'SystemAI_UEFI.img'; out.write_bytes(img)

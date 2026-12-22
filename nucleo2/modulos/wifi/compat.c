@@ -49,7 +49,7 @@ void wifi_free(const void *p) {
 	if (h->magic != WMAGIC) return;
 	h->magic = 0; u64 f = wcli();
 	if (h->cls == 0xff) K->free((void *)h->raw, h->pages);
-	else { *(void **)h = wfree_list[h->cls]; wfree_list[h->cls] = h; }
+	else { u32 cls = h->cls; *(void **)h = wfree_list[cls]; wfree_list[cls] = h; }   /* cls first: the link is written over it (2026-12-22: every frame was lost, 10 GB in the laptop) */
 	wsti(f);
 }
 

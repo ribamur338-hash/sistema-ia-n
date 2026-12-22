@@ -118,6 +118,10 @@ ISR_ERR \n
 .irp n, 32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47
 ISR_NOERR \n
 .endr
+isr_switch:                     /* int $49: to another task now (2026-12-20) */
+	pushq $0
+	pushq $49
+	jmp isr_common
 isr_other:
 	pushq $0
 	pushq $255
@@ -182,7 +186,9 @@ isr_dispatch:
 	movq %rax, last_tsc(%rip)
 	popq %rdi
 	jmp sched_tick
-1:	cmpq $33, %rax
+1:	cmpq $49, %rax
+	je sched_now
+	cmpq $33, %rax
 	jne 2f
 	pushq %rdi
 	call kbd_irq
@@ -239,6 +245,9 @@ idt_init:
 	movq (%rax,%rcx,8), %rax
 	jmp 3f
 2:	leaq isr_other(%rip), %rax
+	cmpl $49, %ecx
+	jne 3f
+	leaq isr_switch(%rip), %rax
 3:	movw %ax, (%rdi)
 	movw $0x08, 2(%rdi)
 	movw $0x8E00, 4(%rdi)
@@ -779,6 +788,16 @@ load_vec:
 1:	fxrstor64 (%r11)
 	ret
 
+/* sched_now: from int $49 (k_dormir, k_tarea_fin), RDI = the calling task's frame. Before 2026-12-20 a task that went
+ * to sleep kept the CPU in a hlt until the next tick: 8 connections being opened took half of the browser's time. */
+sched_now:
+	cmpb $0, sched_on(%rip)
+	je 1f
+	leaq task_state(%rip), %r8
+	movl cur_task(%rip), %eax
+	jmp sched_next
+1:	xorl %eax, %eax
+	ret
 /* sched_tick: from the clock, RDI = the interrupted task's frame. RAX = the frame to continue in, or 0. */
 sched_tick:
 	cmpb $0, sched_on(%rip)
@@ -803,7 +822,9 @@ sched_tick:
 	je 3f
 	decl slice_left(%rip)
 	jg 9f
-3:	movl $SLICE_MS, slice_left(%rip)
+3:
+sched_next:
+	movl $SLICE_MS, slice_left(%rip)
 	movl %eax, %ecx
 	movl $MAX_TASKS, %edx
 4:	incl %ecx
@@ -951,6 +972,7 @@ k_tarea_fin:
 	leaq task_state(%rip), %rax
 	movb $3, (%rax,%rcx)
 	sti
+	int $49
 1:	hlt
 	jmp 1b
 2:	sti
@@ -981,12 +1003,13 @@ k_dormir:
 	leaq task_state(%rip), %rax
 	movb $2, (%rax,%rcx)
 	sti
-1:	hlt
-	movl cur_task(%rip), %ecx
+	int $49                     /* another ready task now; if there is none, the CPU rests */
+1:	movl cur_task(%rip), %ecx
 	leaq task_state(%rip), %rax
 	cmpb $2, (%rax,%rcx)
-	je 1b
-	ret
+	jne 3f
+	hlt
+	jmp 1b
 3:	ret
 
 /* k_tarea_actual: EAX = the number of the calling task (0 = the first). */
@@ -1513,20 +1536,60 @@ k_alloc_raw:
 	cli
 	testq %rdi, %rdi
 	jz 9f
-	movq $RESERVED_PAGES, %rax  /* candidate start */
-1:	leaq (%rax,%rdi), %rdx
+	/* 2026-12-20: the same first hole as before, but from the first free page (page_first: all below it is used)
+	 * and 64 pages at a look. One by one from the start took 72 % of the CPU with WebKit, interrupts closed. */
+	movq page_first(%rip), %rax
+	movl $RESERVED_PAGES, %ecx
+	cmpq %rcx, %rax
+	cmovbq %rcx, %rax
+	movq $-1, %r11              /* the first free page seen */
+1:	leaq (%rax,%rdi), %rdx      /* the next free page from RAX */
 	cmpq page_limit(%rip), %rdx
-	ja 9f
-	xorl %ecx, %ecx
-2:	cmpq %rdi, %rcx
-	jae 4f
-	leaq (%rax,%rcx), %rdx
-	btq %rdx, page_map(%rip)
-	jc 3f
-	incq %rcx
-	jmp 2b
-3:	leaq 1(%rdx), %rax          /* skip past the used page */
+	ja 8f
+	movq %rax, %rdx
+	shrq $6, %rdx
+	movq page_map(,%rdx,8), %r8
+	notq %r8
+	movl %eax, %ecx
+	shrq %cl, %r8               /* CL counts modulo 64; by 0 it leaves the flags */
+	testq %r8, %r8
+	jnz 2f
+	orq $63, %rax
+	incq %rax
 	jmp 1b
+2:	bsfq %r8, %r8
+	addq %r8, %rax              /* candidate start */
+	leaq (%rax,%rdi), %rdx
+	cmpq page_limit(%rip), %rdx
+	ja 8f
+	cmpq $-1, %r11
+	cmoveq %rax, %r11
+	movq %rax, %r10
+3:	movq %r10, %rdx             /* the next used page from R10 */
+	shrq $6, %rdx
+	movq page_map(,%rdx,8), %r8
+	movl %r10d, %ecx
+	shrq %cl, %r8
+	testq %r8, %r8
+	jz 6f
+	bsfq %r8, %r8
+	addq %r8, %r10
+	movq %r10, %rdx
+	subq %rax, %rdx
+	cmpq %rdi, %rdx
+	jae 7f
+	movq %r10, %rax             /* too small a hole: on from its end */
+	jmp 1b
+6:	orq $63, %r10
+	incq %r10
+	movq %r10, %rdx
+	subq %rax, %rdx
+	cmpq %rdi, %rdx
+	jb 3b
+7:	leaq (%rax,%rdi), %rdx
+	cmpq %rax, %r11             /* the first free ones taken: the next search starts after them */
+	cmoveq %rdx, %r11
+	movq %r11, page_first(%rip)
 4:	xorl %ecx, %ecx
 5:	leaq (%rax,%rcx), %rdx
 	btsq %rdx, page_map(%rip)
@@ -1546,6 +1609,9 @@ k_alloc_raw:
 	rep stosq
 	popq %rax
 	ret
+8:	cmpq $-1, %r11
+	je 9f
+	movq %r11, page_first(%rip)
 9:	popfq
 	xorl %eax, %eax
 	ret
@@ -1579,6 +1645,9 @@ k_free_raw:
 	btrq %rdi, page_map(%rip)
 	jnc 3f
 	incq pages_free(%rip)
+	cmpq page_first(%rip), %rdi
+	jae 3f
+	movq %rdi, page_first(%rip)
 3:	incq %rdi
 	decq %rsi
 	jnz 1b
@@ -2625,6 +2694,7 @@ ticks: .skip 8
 pages_total: .skip 8
 pages_free: .skip 8
 page_limit: .skip 8
+page_first: .skip 8
 mapped_gib: .skip 8
 con_fb: .skip 8
 con_pitch: .skip 8

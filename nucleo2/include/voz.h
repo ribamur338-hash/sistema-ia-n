@@ -17,5 +17,11 @@ struct Voz {
 	void (*elegir)(u32 mujer);              /* 0 man (davefx), 1 woman (sharvard) */
 	volatile u32 mujer;
 	u32 velocidad;                          /* 100 = normal; 120 slower, 80 faster */
+	/* Version 2 (2026-12-21, the voice mode: "repite"): the last text said, again. 0 if there is none. */
+	int (*repetir)(void);
+	/* Version 3 (2026-12-22, user: "has de hacer un registro de tiempos"): what was said and how long each piece took
+	 * (making it, its sound, the wait before it and any silence), lines of text; the oldest go when it is full. */
+	const char *registro;
+	volatile u32 registro_n;
 };
 #endif

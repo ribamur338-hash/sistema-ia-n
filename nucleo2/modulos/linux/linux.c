@@ -23,6 +23,10 @@ static const struct Kapi *K;
 static u64 tsc0, tick_base, tsc_per_ms;
 static u64 rdtsc_(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return (u64)hi << 32 | lo; }
 static u64 lx_ticks(void) { return tsc_per_ms ? tick_base + (rdtsc_() - tsc0) / tsc_per_ms : K->ticks(); }
+static u64 lx_frac(void) { return tsc_per_ms ? (rdtsc_() - tsc0) % tsc_per_ms * 999999 / tsc_per_ms : 0; }   /* ns inside the millisecond */
+/* A time of Linux in milliseconds, rounded up as Linux does (2026-12-20: 0.67 ms became 0, and WebKit's compositor
+ * asked poll 200000 times a second instead of sleeping). */
+static u64 ts_ms(const u64 *t) { return t[0] * 1000 + (t[1] + 999999) / 1000000; }
 static void tsc_start(void) {
 	tsc_per_ms = 0; __asm__ volatile("sti");
 	u64 t = K->ticks(); while (K->ticks() == t) __asm__ volatile("hlt");
@@ -229,7 +233,7 @@ static void prot_reset(u64 a, u64 pages) { if (nspl) prot_set(a, pages, 2); }
 /* Page 0 absent again (kernel code that read it while the program waited in a call had it back for a moment). */
 static void p0_close(void) { if (p0_open) { p0_open = 0; prot_set(0, 1, 0); } }
 static void vm_end(void);
-static int pt_start(void) {
+__attribute__((minsize)) static int pt_start(void) {
 	u64 *tb = (u64 *)K->find("linux.tablas");
 	if (!tb) { tb = K->alloc(3); if (!tb) return 0; K->publish("linux.tablas", (u64)tb); }
 	pml4_me = tb; pdpt_me = tb + 512; pd0_me = tb + 1024;
@@ -293,6 +297,9 @@ static u64 *vm_pte(u64 a, int make) {
 	u64 *t = vm_table(d, (a >> 21) & 511, make); if (!t) return 0;
 	return &t[(a >> 12) & 511];
 }
+/* Lent pages (2026-12-20): bit 10 marks a page of the cache of files that a program sees without a copy. It is read
+ * only whatever its piece allows; the first write gets a copy of its own (vm_fault), and it is never freed here. */
+#define LENT 0x400ull
 static u64 vm_bits(u32 mode) { return mode == 2 ? 7 : mode == 1 ? 5 : 0x200; }
 /* Frees the pages kept in [a, b) (the addresses stay reserved, empty again). */
 static void vm_drop(u64 a, u64 b) {
@@ -300,7 +307,7 @@ static void vm_drop(u64 a, u64 b) {
 	for (u64 x = a; x < b; x += 4096) {
 		if (!(x & 0x1FFFFF) && b - x >= 0x200000) { u64 *d = vm_table(vpdpt, (x >> 30) & 511, 0); if (!d || !(d[(x >> 21) & 511] & 1)) { x += 0x200000 - 4096; continue; } }
 		u64 *p = vm_pte(x, 0); if (!p || !(*p & 0x201)) continue;
-		K->free((void *)(*p & PADDR), 1); vm_pages--; *p = 0; invlpg(x);
+		if (!(*p & LENT)) { K->free((void *)(*p & PADDR), 1); vm_pages--; } *p = 0; invlpg(x);
 	}
 }
 /* Splits the pieces so that a and b are borders. */
@@ -336,7 +343,7 @@ static void vm_mode(u64 a, u64 len, u32 mode) {
 	for (u64 x = a; x < b; x += 4096) {
 		if (!(x & 0x1FFFFF) && b - x >= 0x200000) { u64 *d = vm_table(vpdpt, (x >> 30) & 511, 0); if (!d || !(d[(x >> 21) & 511] & 1)) { x += 0x200000 - 4096; continue; } }
 		u64 *p = vm_pte(x, 0); if (!p || !(*p & 0x201)) continue;
-		*p = (*p & PADDR) | vm_bits(mode); invlpg(x);
+		*p = (*p & PADDR) | (*p & LENT ? LENT | (vm_bits(mode) & ~2ull) : vm_bits(mode)); invlpg(x);
 	}
 }
 /* A touched page: memory for it, or its access back. 0: the access is not allowed (a real fault). */
@@ -344,9 +351,19 @@ static int vm_fault(u64 a, int write) {
 	if (!vm_is(a)) return 0;
 	int i = vm_find(a); if (i < 0 || vr[i].mode == 0 || (write && vr[i].mode == 1)) return 0;
 	u64 *p = vm_pte(a & ~4095ull, 1); if (!p) return 0;
+	if ((*p & LENT) && (write || (*p & 1))) {
+		if (vr[i].mode != 2) return 0;
+		u8 *m = K->alloc(1); if (!m) { e9("[linux: sin memoria para una pagina]\n"); return 0; }
+		u64 d = (u64)m, o = *p & PADDR, c = 512; __asm__ volatile("rep movsq" : "+D"(d), "+S"(o), "+c"(c) :: "memory");
+		*p = (u64)m | 7; vm_pages++; invlpg(a & ~4095ull); return 1;
+	}
 	if (*p & 1) { if ((*p & 2) || vr[i].mode != 2) return 0; *p |= 2; invlpg(a); return 1; }
-	if (!(*p & 0x200)) { u8 *m = K->alloc(1); if (!m) { e9("[linux: sin memoria para una pagina]\n"); return 0; } zero(m, 4096); *p = (u64)m; vm_pages++; }
-	*p = (*p & PADDR) | vm_bits(vr[i].mode); invlpg(a & ~4095ull); return 1;
+	if (!(*p & 0x200)) { u8 *m = K->alloc(1); if (!m) { e9("[linux: sin memoria para una pagina]\n"); return 0; } *p = (u64)m; vm_pages++; }
+	*p = (*p & PADDR) | (*p & LENT ? LENT | (vm_bits(vr[i].mode) & ~2ull) : vm_bits(vr[i].mode)); invlpg(a & ~4095ull); return 1;
+}
+static int vm_lend(u64 at, u64 src, u64 bytes, u32 mode) {
+	for (u64 x = 0; x < bytes; x += 4096) { u64 *p = vm_pte(at + x, 1); if (!p) return 0; *p = (src + x) | LENT | (vm_bits(mode) & ~2ull); }
+	return 1;
 }
 static void vm_proc_back(u32 own) { for (u32 i = 0; i < nvr;) if (vr[i].own == own) { vm_drop(vr[i].at, vr[i].at + vr[i].len); vr[i] = vr[--nvr]; } else i++; }
 static void shm_reset(void);
@@ -355,7 +372,7 @@ static void vm_end(void) {
 	if (!vpdpt) return;
 	for (u32 i = 0; i < 512; i++) if (vpdpt[i] & 1) {
 		u64 *d = (u64 *)(vpdpt[i] & PADDR);
-		for (u32 j = 0; j < 512; j++) if (d[j] & 1) { u64 *t = (u64 *)(d[j] & PADDR); for (u32 k = 0; k < 512; k++) if (t[k] & 0x201) K->free((void *)(t[k] & PADDR), 1); K->free(t, 1); }
+		for (u32 j = 0; j < 512; j++) if (d[j] & 1) { u64 *t = (u64 *)(d[j] & PADDR); for (u32 k = 0; k < 512; k++) if ((t[k] & 0x201) && !(t[k] & LENT)) K->free((void *)(t[k] & PADDR), 1); K->free(t, 1); }
 		K->free(d, 1);
 	}
 	K->free(vpdpt, 1); vpdpt = 0; nvr = 0; vm_pages = 0;
@@ -407,18 +424,24 @@ struct Rec { u64 at; u32 len; u16 nfd; u16 o[7]; };
 static struct Pipe { u8 *buf; u32 r, n, rd, wr; struct Rec *rec; u32 rh, rn; u64 wt, rt; } pp[MAX_PIPE];
 /* A Linux path to a disk name: no leading or trailing '/', no '.' parts, '..' goes up, '//' is one (2026-11-21:
  * NetSurf asked for "/Navegador/"). Two buffers in turn, so two paths can be held at once. */
-static const char *path(const char *p) {
-	static char buf[2][256]; static u32 turn; char *o = buf[turn ^= 1]; u32 n = 0;
+static u32 nofol;   /* the next path: not through a link at its very end (lstat, unlink, readlink...) */
+static void links_follow(char *o, int all);
+static void path_norm(char *o, const char *p) {
+	u32 n = 0;
 	while (*p) {
 		while (*p == '/') p++;
 		const char *s = p; while (*p && *p != '/') p++; u32 l = (u32)(p - s);
 		if (!l || (l == 1 && s[0] == '.')) continue;
 		if (l == 2 && s[0] == '.' && s[1] == '.') { while (n && o[n - 1] != '/') n--; if (n) n--; continue; }
-		if (n + l + 2 >= sizeof buf[0]) break;
+		if (n + l + 2 >= 256) break;
 		if (n) o[n++] = '/';
 		move(o + n, s, l); n += l;
 	}
-	o[n] = 0; return o;
+	o[n] = 0;
+}
+static const char *path(const char *p) {
+	static char buf[2][256]; static u32 turn; char *o = buf[turn ^= 1]; u32 all = !nofol; nofol = 0;
+	path_norm(o, p); links_follow(o, (int)all); return o;
 }
 static int find(const char *n) { return (int)D->buscar(n);   /* DISCO_NADA is -1 */ }
 /* A folder is any prefix "NAME/" of a file's name (the disk keeps names with their folders). */
@@ -430,6 +453,7 @@ static int is_dir(const char *n) {
 static int grow(struct F *f, u64 need) {
 	if (need <= f->cap) return 1;
 	if (f->shm) return 0;
+	if (need < f->size) need = f->size;   /* lent by the cache (cap 0): all of it comes along */
 	u64 cap = f->cap ? f->cap : 65536; while (cap < need) cap *= 2;
 	u64 p = mem_get0(cap / 4096); if (!p) return 0;
 	if (f->data) { move((void *)p, f->data, f->size); mem_put((u64)f->data, f->cap / 4096); }
@@ -450,7 +474,7 @@ struct RF;
  * files) is in pages of their own, published as "linux.cache", and found again by the next run. */
 struct Dns { char name[120]; u32 ip; u64 t; };
 #define MAX_DNS 256
-struct Cache { u64 magic; struct DC dc[MAX_DC]; u64 dc_bytes; struct RF *rf; u64 rf_bytes; struct Dns dns[MAX_DNS]; };
+struct Cache { u64 magic; struct DC dc[MAX_DC]; u64 dc_bytes; struct RF *rf; u64 rf_bytes, links; struct Dns dns[MAX_DNS]; };
 static struct Cache *CC;
 #define dc (CC->dc)
 #define dc_bytes (CC->dc_bytes)
@@ -459,20 +483,33 @@ static struct Cache *CC;
 static int cache_ready(void) {
 	if (CC) return 1;
 	CC = (struct Cache *)K->find("linux.cache");
-	if (CC && CC->magic == 0x4548434143584C22ull) return 1;
+	if (CC && CC->magic == 0x4548434143584C23ull) return 1;
 	CC = K->alloc((sizeof(struct Cache) + 4095) / 4096); if (!CC) return 0;
-	CC->magic = 0x4548434143584C22ull; K->publish("linux.cache", (u64)CC); return 1;
+	CC->magic = 0x4548434143584C23ull; K->publish("linux.cache", (u64)CC); return 1;
 }
-__attribute__((noinline, minsize)) static void dc_drop_name(const char *n) { if (!cache_ready()) return; for (u32 i = 0; i < MAX_DC; i++) if (dc[i].data && same(dc[i].name, n)) { K->free(dc[i].data, dc[i].pages); dc_bytes -= dc[i].pages * 4096; zero(&dc[i], sizeof dc[i]); } }
-__attribute__((noinline)) static int load(struct F *f, int e) {
+/* Files of 1 MiB or more are lent, not copied (2026-12-20: WebKit's three processes copied 2.3 GB of libraries at
+ * each start): data points into the cache and cap is 0, so the first write (grow) makes a copy. What was lent stays
+ * until the program ends, even if the file changes meanwhile: its entry only loses the name. */
+#define LEND_MIN (1ull << 20)
+static u8 dc_lent[MAX_DC];
+static void dc_lend(struct F *f, u32 i) { if (f->data) mem_put((u64)f->data, f->cap / 4096); f->data = dc[i].data; f->cap = 0; f->size = dc[i].bytes; dc_lent[i] = 1; }
+static void dc_free(u32 i) { K->free(dc[i].data, dc[i].pages); dc_bytes -= dc[i].pages * 4096; zero(&dc[i], sizeof dc[i]); }
+static void dc_end(void) { if (CC) for (u32 i = 0; i < MAX_DC; i++) { dc_lent[i] = 0; if (dc[i].data && !dc[i].name[0]) dc_free(i); } }
+__attribute__((noinline, minsize)) static void dc_drop_name(const char *n) { if (!cache_ready()) return; for (u32 i = 0; i < MAX_DC; i++) if (dc[i].data && same(dc[i].name, n)) { if (dc_lent[i]) { dc[i].name[0] = 0; dc[i].lba = ~0ull; } else dc_free(i); } }
+__attribute__((minsize)) __attribute__((noinline)) static int load(struct F *f, int e) {
 	u64 bytes = D->dir[e].bytes, lba = D->dir[e].lba;
-	if (!grow(f, (bytes + 4095) / 4096 * 4096 + 4096)) return 0;
 	if (cache_ready()) for (u32 i = 0; i < MAX_DC; i++) if (dc[i].data && dc[i].lba == lba && dc[i].bytes == bytes && same(dc[i].name, D->dir[e].name)) {
-		bigmove(f->data, dc[i].data, bytes); f->size = bytes; tm_hit_b += bytes; tm_hit_n++; dc[i].hits++; return 1; }
+		tm_hit_b += bytes; tm_hit_n++; dc[i].hits++; if (bytes >= LEND_MIN) { dc_lend(f, i); return 1; }
+		if (!grow(f, (bytes + 4095) / 4096 * 4096 + 4096)) return 0;
+		bigmove(f->data, dc[i].data, bytes); f->size = bytes; return 1; }
 	u64 t0 = K->ticks(), sec = (bytes + 511) / 512;
-	for (u64 s = 0; s < sec; s += 128) { u32 c = sec - s > 128 ? 128 : (u32)(sec - s); if (!D->leer(lba + s, f->data + s * 512, c)) return 0; }
+	u64 pg = (bytes + 4095) / 4096; int fr = -1; u8 *to = 0;
+	if (CC && bytes >= LEND_MIN && dc_bytes + pg * 4096 <= DC_MAX_BYTES) { for (u32 i = 0; i < MAX_DC && fr < 0; i++) if (!dc[i].data) fr = (int)i; if (fr >= 0) to = K->alloc(pg); }   /* straight into the cache, then lent */
+	int lend = to != 0;
+	if (!lend) { if (!grow(f, (bytes + 4095) / 4096 * 4096 + 4096)) return 0; to = f->data; }
+	for (u64 s = 0; s < sec; s += 128) { u32 c = sec - s > 128 ? 128 : (u32)(sec - s); if (!D->leer(lba + s, to + s * 512, c)) { if (lend) K->free(to, pg); return 0; } }
 	f->size = bytes; tm_disk_ms += K->ticks() - t0; tm_disk_b += bytes; tm_disk_n++;
-	u64 pg = (bytes + 4095) / 4096;
+	if (lend) { zero(to + bytes, pg * 4096 - bytes); dc[fr].data = to; dc[fr].pages = pg; dc[fr].lba = lba; dc[fr].bytes = bytes; move(dc[fr].name, D->dir[e].name, 96); dc_bytes += pg * 4096; dc_lend(f, (u32)fr); return 1; }
 	if (CC && bytes >= 32768 && dc_bytes + pg * 4096 <= DC_MAX_BYTES) for (u32 i = 0; i < MAX_DC; i++) if (!dc[i].data) {
 		u8 *m = K->alloc(pg); if (!m) break;
 		bigmove(m, f->data, bytes); dc[i].data = m; dc[i].pages = pg; dc[i].lba = lba; dc[i].bytes = bytes; move(dc[i].name, D->dir[e].name, 96); dc_bytes += pg * 4096; break; }
@@ -483,7 +520,7 @@ __attribute__((noinline)) static int load(struct F *f, int e) {
  * script, and its storage names are longer (LocalStorage could not be opened). ---- */
 #define MAX_RF 4096
 #define RF_MAX_BYTES (256ull << 20)
-struct RF { char name[256]; u8 *data; u64 size, pages; u32 used, dir; };
+struct RF { char name[256]; u8 *data; u64 size, pages; u32 used, dir; u8 *xa; };   /* dir: 1 a folder, 2 a link (data: where to); xa: its attributes */
 __attribute__((noinline)) static int pre(const char *p, const char *q) { while (*q) if (*p++ != *q++) return 0; return 1; }
 __attribute__((noinline)) static int is_ram(const char *p) { return pre(p, "wk/.cache/") || pre(p, "wk/.local/") || same(p, "wk/.cache") || same(p, "wk/.local"); }
 __attribute__((noinline)) static int rf_ready(void) { if (!cache_ready()) return 0; if (!rf) { rf = K->alloc((MAX_RF * sizeof(struct RF) + 4095) / 4096); } return rf != 0; }
@@ -492,11 +529,11 @@ __attribute__((noinline, minsize)) static int rf_isdir(const char *p) {
 	if (!rf_ready()) return 0;   /* without it nothing is there, the folders neither (the callers then walk rf) */
 	if (same(p, "wk/.cache") || same(p, "wk/.local")) return 1;
 	u64 k = len(p);
-	for (u32 i = 0; i < MAX_RF; i++) if (rf[i].used) { if (rf[i].dir && same(rf[i].name, p)) return 1; if (pre(rf[i].name, p) && rf[i].name[k] == '/') return 1; }
+	for (u32 i = 0; i < MAX_RF; i++) if (rf[i].used) { if (rf[i].dir == 1 && same(rf[i].name, p)) return 1; if (pre(rf[i].name, p) && rf[i].name[k] == '/') return 1; }
 	return 0;
 }
 __attribute__((noinline, minsize)) static int rf_new(const char *p) { if (!rf_ready()) return -1; u64 n = len(p); if (n > 255) return -1; for (u32 i = 0; i < MAX_RF; i++) if (!rf[i].used) { zero(&rf[i], sizeof rf[i]); move(rf[i].name, p, n + 1); rf[i].used = 1; return (int)i; } return -1; }
-__attribute__((noinline, minsize)) static void rf_del(int i) { if (rf[i].data) { K->free(rf[i].data, rf[i].pages); rf_bytes -= rf[i].pages * 4096; } zero(&rf[i], sizeof rf[i]); }
+__attribute__((noinline, minsize)) static void rf_del(int i) { if (rf[i].xa) { K->free(rf[i].xa, 1); rf_bytes -= 4096; } if (rf[i].dir == 2) CC->links--; if (rf[i].data) { K->free(rf[i].data, rf[i].pages); rf_bytes -= rf[i].pages * 4096; } zero(&rf[i], sizeof rf[i]); }
 __attribute__((noinline, minsize)) static int rf_store(const char *p, const u8 *d, u64 n) {
 	int i = rf_find(p); if (i < 0) i = rf_new(p); if (i < 0) return 0;
 	u64 pg = (n + 4095) / 4096;
@@ -544,9 +581,17 @@ static void shm_map(u32 k, u32 pid, int d) {
 	if (d > 0 && fr >= 0) { m->pid[fr] = pid; m->n[fr] = 1; }
 }
 static void shm_proc_gone(u32 pid) { for (u32 k = 0; k < MAX_SHM; k++) if (shm_t[k].at) { for (u32 j = 0; j < 16; j++) if (shm_t[k].n[j] && shm_t[k].pid[j] == pid) shm_t[k].n[j] = 0; shm_check(k); } }
+/* A socket closed while a task of ours still opens its connection (or asks its DNS question) is put aside, and goes
+ * when the task is done (2026-12-20: close waited for it, and with it every thread of every process, up to 15 s). */
+#define F_GONE 14
+static u32 gone;
+static void ino_gone(struct F *f); static u32 locks_n; static void lock_off(u32 o); static void notify(const char *p, u32 mask);
 static void ofd_release(struct F *f) {
-	while (f->busy) K->dormir(5);
-	flush(f); if (f->kind == F_TCP && f->sock >= 0 && R) R->cerrar(f->sock);
+	if (f->kind == 16) ino_gone(f);   /* F_INOT */
+	if (locks_n) lock_off((u32)(f - ofd));
+	if (f->kind == F_GONE) { while (f->busy) K->dormir(5); f->kind = f->wp; f->wp = 0; gone--; }
+	else if (f->busy) { f->wp = f->kind; f->kind = F_GONE; f->refs = 1; gone++; return; }
+	flush(f); if (f->kind == F_FILE && !f->shm) notify(f->name, f->write ? 8 : 16); if (f->kind == F_TCP && f->sock >= 0 && R) R->cerrar(f->sock);
 	if (f->kind == F_TCP && f->lis && R) { R->dejar(f->lport); f->lis = 0; }
 	if (f->kind == F_PIPE) for (u32 k = 0; k < 2; k++) { u32 x = k ? f->wp : f->rp; if (!x) continue; struct Pipe *q = &pp[x - 1]; if (k) q->wr--; else q->rd--; if (!q->rd && !q->wr) { pipe_recs_drop(q); mem_put((u64)q->buf, PIPE_CAP / 4096 + 2); zero(q, sizeof *q); } }
 	if (f->kind == F_EPOLL && f->data) { mem_put((u64)f->data, f->cap / 4096); f->data = 0; }
@@ -613,10 +658,13 @@ static u64 now_ms(void) { return epoch_ms0 + (lx_ticks() - tick0); }
 
 /* ---- The calls ---- */
 #define E(x) (-(i64)(x))
+static void wait_a_bit(void);
+#include "lx_enlaces.h"
 enum { EPERM = 1, ENOENT = 2, EIO = 5, EBADF = 9, EAGAIN = 11, ENOMEM = 12, EFAULT = 14, EEXIST = 17, ENOTDIR = 20, EISDIR = 21, EINVAL = 22, EMFILE = 24, ENOTTY = 25, ESPIPE = 29, ERANGE = 34, ENOSYS = 38 };
 static u8 told[64];
 /* The lowest free number, with a new open file of its own (left as it is if the open fails: the number stays free). */
 static int new_fd_from(int i) {
+	if (gone) for (u32 o = 1; o < MAX_OFD; o++) if (ofd[o].kind == F_GONE && !ofd[o].busy) ofd_release(&ofd[o]);
 	for (; i < MAX_FD; i++) {
 		u16 o = pr[cp].fdt[i];
 		if (o && ofd[o].kind) continue;
@@ -637,7 +685,7 @@ static void stat_fill(u8 *st, u32 mode, u64 size, u64 ino) {
 static u32 nlive; static int virt_kind(const char *p);
 __attribute__((noinline, minsize)) static i64 stat_path(const char *p, u8 *st) {
 	p = path(p);
-	if (is_ram(p)) { int r = rf_find(p); if (r >= 0) { stat_fill(st, 0100644, rf[r].size, 200000 + (u64)r); return 0; } if (rf_isdir(p)) { stat_fill(st, 040755, 4096, 1); return 0; } return E(ENOENT); }
+	if (is_ram(p)) { int r = rf_find(p); if (r >= 0) { stat_fill(st, 0100644, rf[r].size, 200000 + (u64)r); return 0; } if ((r = rf_link(p)) >= 0) { stat_fill(st, 0120777, rf[r].size, 200000 + (u64)r); return 0; } if (rf_isdir(p)) { stat_fill(st, 040755, 4096, 1); return 0; } return E(ENOENT); }
 	int e = find(p);
 	if (e >= 0) { stat_fill(st, 0100644, D->dir[e].bytes, (u64)e + 2); return 0; }
 	if (is_dir(p)) { stat_fill(st, 040755, 4096, 1); return 0; }
@@ -712,18 +760,18 @@ static int virt_fill(int k, struct F *f) {
 }
 /* readlink: /proc/self/exe is the program, /proc/self/fd/N the file open as N; nothing else is a link. */
 static i64 sys_readlink(const char *p, char *b, i64 sz) {
-	p = path(p); const char *s = proc_self(p), *t = 0;
+	nofol = 1; p = path(p); { int l = rf_link(p); if (l >= 0) { if (sz <= 0) return E(EINVAL); i64 n = (i64)rf[l].size; if (n > sz) n = sz; move(b, rf[l].data, (u64)n); return n; } } const char *s = proc_self(p), *t = 0;
 	if (s && same(s, "exe")) t = prog_path;
 	else if (s && s[0] == 'f' && s[1] == 'd' && s[2] == '/') { i64 n = 0; for (s += 3; *s >= '0' && *s <= '9'; s++) n = n * 10 + (*s - '0'); if (*s || n >= MAX_FD || !FD(n).kind) return E(ENOENT); t = FD(n).kind == F_CON ? "dev/tty" : FD(n).name; }
-	else return find(p) >= 0 || is_dir(p) ? E(EINVAL) : E(ENOENT);
+	else return find(p) >= 0 || is_dir(p) || rf_find(p) >= 0 || rf_isdir(p) ? E(EINVAL) : E(ENOENT);
 	if (sz <= 0) return E(EINVAL);
 	i64 k = 0; b[k++] = '/'; while (*t && k < sz) b[k++] = *t++;
 	return k;
 }
 /* getrlimit: the stack 8 MiB, as many files as there are numbers, the rest without limit. */
 static void rlim(u64 res, u64 *o) { o[0] = o[1] = ~0ull; if (res == 3) o[0] = 8ull << 20; if (res == 7) o[0] = o[1] = MAX_FD; }
-__attribute__((noinline, minsize)) static i64 sys_open(const char *p, u64 flags) {
-	p = path(p); u32 acc = flags & 3; int i = new_fd(); if (i < 0) return E(EMFILE);
+__attribute__((noinline, minsize)) static i64 sys_open2(const char *p, u64 flags) {
+	nofol = (flags & 0400000) != 0 || (flags & 0300) == 0300; p = path(p); if (rf_link(p) >= 0) return E((flags & 0300) == 0300 ? EEXIST : 40); u32 acc = flags & 3; int i = new_fd(); if (i < 0) return E(EMFILE);
 	struct F *f = &FD(i); u64 n = len(p);
 	if (is_ram(p)) {
 		if (n > 255) { fd_close(i); return E(36); }
@@ -760,15 +808,26 @@ __attribute__((noinline, minsize)) static i64 sys_open(const char *p, u64 flags)
 	if (flags & 02000) f->pos = f->size;
 	return i;
 }
+static i64 sys_open(const char *p, u64 flags) {
+	if (!ino_n) return sys_open2(p, flags);
+	int was = !stat_path(p, (u8 [144]){0}); i64 i = sys_open2(p, flags);
+	if (i >= 0 && (FD(i).kind == F_FILE || FD(i).kind == F_DIR)) { u32 d = FD(i).kind == F_DIR ? 0x40000000 : 0; if (!was) notify(FD(i).name, 0x100); notify(FD(i).name, 0x20 | d); if (was && (flags & 01000) && (flags & 3)) notify(FD(i).name, 2); }
+	return i;
+}
 static i64 pipe_read(struct F *f, u8 *b, u64 n);
 static i64 ev_read(struct F *f, u8 *b, u64 n);
 static i64 pipe_write(struct F *f, const u8 *b, u64 n);
+static i64 sigfd_read(struct F *f, u8 *b, u64 n);
 static i64 sys_read(int i, u8 *b, u64 n) {
 	if (i < 0 || i >= MAX_FD || !FD(i).kind) return E(EBADF);
 	struct F *f = &FD(i);
 	if (f->kind == F_CON) return con_read(b, n);
 	if (f->kind == F_PIPE) return f->rp ? pipe_read(f, b, n) : E(EBADF);
 	if (f->kind == F_EVENT) return ev_read(f, b, n);
+	if (f->kind == F_INOT) return ino_read(f, b, n);
+	if (f->kind == F_TIMER) return timer_read(f, b, n);
+	if (f->kind == F_SIGFD) return sigfd_read(f, b, n);
+	if (f->kind == F_PIDFD || f->kind == F_EPOLL) return E(EINVAL);
 	if (f->kind == F_DIR) return E(EISDIR);
 	if (f->kind == F_TCP || f->kind == F_UDP) return sys_recvfrom(i, b, n, 0, 0, 0);
 	if (f->kind == F_NULL || f->kind == F_FB) return 0;
@@ -787,11 +846,13 @@ static i64 sys_write(int i, const u8 *b, u64 n) {
 	if (f->kind == F_PIPE) return f->wp ? pipe_write(f, b, n) : E(EBADF);
 	if (f->kind == F_EVENT) { if (n < 8) return E(EINVAL); f->size += *(const u64 *)b; return 8; }
 	if (f->kind == F_TCP || f->kind == F_UDP) return sys_sendto(i, b, n, 0);
+	if (f->kind == F_INOT) return E(EBADF);
+	if (f->kind == F_PIDFD || f->kind == F_TIMER || f->kind == F_SIGFD || f->kind == F_EPOLL) return E(EINVAL);
 	if (f->kind >= F_FB) return (i64)n;
 	if (f->kind != F_FILE || !f->write) return E(EBADF);
 	if (!grow(f, f->pos + n)) return E(ENOMEM);
 	if (f->pos > f->size) zero(f->data + f->size, f->pos - f->size);
-	move(f->data + f->pos, b, n); f->pos += n; if (f->pos > f->size) f->size = f->pos; f->dirty = 1; return (i64)n;
+	move(f->data + f->pos, b, n); f->pos += n; if (f->pos > f->size) f->size = f->pos; f->dirty = 1; if (!f->shm) notify(f->name, 2); return (i64)n;
 }
 /* getdents64: the names one level below the folder. */
 __attribute__((noinline, minsize)) static i64 sys_getdents(int i, u8 *b, u64 n) {
@@ -802,11 +863,11 @@ __attribute__((noinline, minsize)) static i64 sys_getdents(int i, u8 *b, u64 n) 
 		for (; f->dpos < MAX_RF; f->dpos++) {
 			if (!rf[f->dpos].used) continue; const char *s = rf[f->dpos].name;
 			if (!pre(s, f->name) || s[k] != '/') continue; s += k + 1;
-			u64 m = 0; while (s[m] && s[m] != '/') m++; int dir = s[m] == '/' || rf[f->dpos].dir;
+			u64 m = 0; while (s[m] && s[m] != '/') m++; int dir = s[m] == '/' || rf[f->dpos].dir == 1;
 			int seen = 0; for (u32 q = 0; q < f->dpos && !seen; q++) { if (!rf[q].used) continue; const char *t = rf[q].name; if (!pre(t, f->name) || t[k] != '/') continue; t += k + 1; u64 r = 0; while (r < m && t[r] == s[r]) r++; if (r == m && (t[m] == '/' || !t[m])) seen = 1; }
 			if (seen) continue;
 			u64 rl = (19 + m + 1 + 7) & ~7ull; if (out + rl > n) break;
-			u8 *d = b + out; zero(d, rl); *(u64 *)d = 200000 + f->dpos; *(i64 *)(d + 8) = (i64)(f->dpos + 1); *(u16 *)(d + 16) = (u16)rl; d[18] = dir ? 4 : 8; move(d + 19, s, m);
+			u8 *d = b + out; zero(d, rl); *(u64 *)d = 200000 + f->dpos; *(i64 *)(d + 8) = (i64)(f->dpos + 1); *(u16 *)(d + 16) = (u16)rl; d[18] = dir ? 4 : rf[f->dpos].dir == 2 ? 10 : 8; move(d + 19, s, m);
 			out += rl;
 		}
 		return (i64)out;
@@ -825,6 +886,7 @@ __attribute__((noinline, minsize)) static i64 sys_getdents(int i, u8 *b, u64 n) 
 	return (i64)out;
 }
 static int prot_mode(u64 prot) { return !(prot & 3) ? 0 : !(prot & 2) ? 1 : 2; }
+static int lent_fd(i64 f) { return FD(f).kind == F_FILE && !FD(f).cap && !FD(f).shm && FD(f).size >= LEND_MIN; }
 static i64 sys_mmap(u64 addr, u64 n, u64 prot, u64 flags, i64 f, u64 off) {
 	u64 pages = (n + 4095) / 4096; if (!pages) return E(EINVAL);
 	u64 p;
@@ -833,13 +895,20 @@ static i64 sys_mmap(u64 addr, u64 n, u64 prot, u64 flags, i64 f, u64 off) {
 		vm_drop(addr, addr + pages * 4096); vm_mode(addr, pages * 4096, 2);
 		if (!(flags & 0x20)) {
 			if (f < 0 || f >= MAX_FD || FD(f).kind != F_FILE) return E(EBADF);
-			if (off < FD(f).size) { u64 k = FD(f).size - off; if (k > n) k = n; for (u64 x = 0; x < k; x += 4096) vm_fault(addr + x, 1); move((void *)addr, FD(f).data + off, k); }
+			if (off < FD(f).size) { u64 k = FD(f).size - off; if (k > n) k = n;
+				if (lent_fd(f) && !(off & 4095)) { if (!vm_lend(addr, (u64)FD(f).data + off, k, prot_mode(prot))) return E(ENOMEM); } else {
+				for (u64 x = 0; x < k; x += 4096) vm_fault(addr + x, 1); move((void *)addr, FD(f).data + off, k); } }
 		}
 		vm_mode(addr, pages * 4096, prot_mode(prot));
 		return (i64)addr;
 	}
 	if (!(flags & 0x10) && (flags & 0x20) && vpdpt && pages >= 8192) {   /* 32 MiB or more, anonymous: a reservation */
 		p = vm_new(pages * 4096, prot_mode(prot)); if (!p) return E(ENOMEM); return (i64)p;
+	}
+	if (!(flags & 0x30) && vpdpt && pages >= 256 && f >= 0 && f < MAX_FD && lent_fd(f) && !(off & 4095) && off < FD(f).size && (p = vm_new(pages * 4096, prot_mode(prot)))) {   /* a file of the cache: its pages, lent */
+		u64 k = FD(f).size - off; if (k > n) k = n;
+		if (!vm_lend(p, (u64)FD(f).data + off, k, prot_mode(prot))) { vm_free(p, pages * 4096); return E(ENOMEM); }
+		return (i64)p;
 	}
 	if (flags & 0x10) { int r = reg_of(addr); if (r < 0 || addr + pages * 4096 > reg[r].at + reg[r].pages * 4096) return E(ENOMEM); p = addr; prot_reset(p, pages); zero((void *)p, pages * 4096); }
 	else { p = mem_get(pages); if (!p) return E(ENOMEM); }
@@ -942,7 +1011,7 @@ static i64 sys_listen(i64 i) {
 	if (R->escuchar(f->lport) < 0) return E(98);
 	f->lis = 1; return 0;
 }
-static i64 sys_accept(i64 i, u8 *sa, u32 *salen, u64 flags) {
+__attribute__((minsize)) static i64 sys_accept(i64 i, u8 *sa, u32 *salen, u64 flags) {
 	struct F *f = sockf(i); if (!f) return E(ENOTSOCK);
 	if (!f->lis) return E(EINVAL);
 	u32 ip = 0, rp = 0; int s;
@@ -988,7 +1057,7 @@ static void th_block(void) {
 		th_timeouts();
 		if (th[cur].state == T_READY) return;
 		int i = th_other(); if (i >= 0) { go((u32)i); return; }
-		__asm__ volatile("hlt"); escape_check();
+		K->dormir(1); escape_check();
 	}
 }
 /* The running thread can go on, but another ready one goes first: 1 if one ran. */
@@ -1037,7 +1106,7 @@ static i64 sys_futex(u32 *ua, u32 op, u32 val, i64 a4, u32 *ua2, u32 val3) {
 }
 /* clone: a thread (CLONE_VM | CLONE_THREAD), or a process on the same memory (CLONE_VM, or vfork: the parent waits
  * until the child runs another program or ends). The child returns 0 on its own stack (or its parent's, vfork). */
-static i64 sys_clone(u64 flags, u64 sp, u32 *ptid, u32 *ctid, u64 tls) {
+__attribute__((minsize)) static i64 sys_clone(u64 flags, u64 sp, u32 *ptid, u32 *ctid, u64 tls) {
 	int thread = (flags & 0x10100) == 0x10100;
 	if (!thread && !(flags & 0x100)) return E(ENOSYS);              /* fork: the memory cannot be copied */
 	u32 np = cp;
@@ -1075,10 +1144,18 @@ static void th_exit(void) {
 	t->state = T_DEAD; nlive--; pr[cp].nth--;
 	th_block();
 }
-static void wait_a_bit(void) { if (!th_yield()) __asm__ volatile("hlt"); escape_check(); }
+/* Threads waiting in poll and the like stay ready and look again at each turn. When a whole round found nothing (no
+ * call began and no program ran since: idle_run), the CPU rests until the next interrupt (2026-12-20). */
+static u32 idle_run;
+static void wait_a_bit(void) {
+	if (++idle_run > 3) { u32 n = 0; for (u32 i = 0; i < MAX_TH; i++) n += th[i].state == T_READY; if (idle_run > n) { idle_run = 0; K->dormir(1); } }
+	if (!th_yield()) K->dormir(1);
+	escape_check();
+}
 static i64 exit_code;
 /* A process ends (exit, or a signal: wstatus as wait gives it): its threads, files and memory go, its parent is told.
  * The first one is the program itself: then everything ends. */
+static void sig_post_proc(u32 n, int sig); static int sig_held(u32 n, int sig);
 static void proc_gone(u32 n, u32 ws) {
 	struct P *p = &pr[n];
 	for (u32 i = 0; i < MAX_TH; i++) if (i != cur && th[i].p == n && th[i].state != T_FREE && th[i].state != T_DEAD) { th[i].state = T_DEAD; nlive--; }
@@ -1089,7 +1166,8 @@ static void proc_gone(u32 n, u32 ws) {
 	if (p->vf) { p->vf = 0; futex_wake(&p->vf, 1, ~0u); }
 	int par = -1; for (u32 i = 0; i < MAX_P; i++) if (pr[i].used && !pr[i].zombie && pr[i].pid == p->ppid) par = (int)i;
 	for (u32 i = 1; i < MAX_P; i++) if (pr[i].used && pr[i].ppid == p->pid) { if (pr[i].zombie) zero(&pr[i], sizeof pr[i]); else pr[i].ppid = 0; }   /* its children: nobody waits for them */
-	if (par < 0) zero(p, sizeof *p); else futex_wake(&pr[par].chld, MAX_TH, ~0u);
+	if (par < 0) zero(p, sizeof *p);
+	else { futex_wake(&pr[par].chld, MAX_TH, ~0u); if (pr[par].sa[17].h > 1 || sig_held((u32)par, 17)) sig_post_proc((u32)par, 17); }   /* SIGCHLD (2026-12-20) */
 }
 static void proc_end(u32 n, u32 ws) __attribute__((noreturn));
 static void proc_end(u32 n, u32 ws) {
@@ -1113,11 +1191,13 @@ static void sig_post_proc(u32 n, int sig) {
 }
 static int proc_of(i64 pid) { for (u32 i = 0; i < MAX_P; i++) if (pr[i].used && !pr[i].zombie && (i64)pr[i].pid == pid) return (int)i; return -1; }
 /* kill: the default action of the signal (no handlers run yet): most end the process; a few are ignored. */
+static int sig_held(u32 n, int sig) { for (u32 i = 0; i < MAX_TH; i++) if (th[i].p == n && th[i].state != T_FREE && th[i].state != T_DEAD && !(th[i].mask & SIGBIT(sig))) return 0; return 1; }   /* every thread blocks it */
 static i64 sys_kill(i64 pid, i64 sig) {
 	int n = pid == 0 || pid == -1 ? (int)cp : proc_of(pid);
 	if (n < 0) return E(3);                                           /* ESRCH */
 	if (sig < 0 || sig > 64) return E(EINVAL);
 	if (!sig) return 0;                                               /* only asks if it lives */
+	if (sig != 9 && sig != 19 && sig_held((u32)n, (int)sig)) { sig_post_proc((u32)n, (int)sig); return 0; }   /* blocked: it waits, whatever its action (2026-12-20, signalfd) */
 	if (sig != 9 && pr[n].sa[sig].h == 1) return 0;                   /* ignored */
 	if (sig != 9 && pr[n].sa[sig].h > 1) { sig_post_proc((u32)n, (int)sig); return 0; }   /* its handler, at its next call */
 	if (sig == 17 || sig == 18 || sig == 23 || sig == 28 || (sig >= 19 && sig <= 22)) return 0;   /* ignored / stops by default */
@@ -1269,7 +1349,7 @@ static i64 tcp_recv(struct F *f, u8 *b, u64 n, u32 peek) {
 	}
 }
 /* A DNS question to port 53: the answer, made here (A records from RED's resolver; others empty). */
-static void dns_answer(struct F *f, const u8 *q, u64 n) {
+__attribute__((minsize)) static void dns_answer(struct F *f, const u8 *q, u64 n) {
 	if (n < 17 || n > 900 || f->dn >= 4) return;
 	u8 rbuf[1024];
 	char name[256]; u32 k = 0; u64 at = 12;
@@ -1343,12 +1423,17 @@ static int ep_any(struct F *f, int depth) {
 	return 0;
 }
 /* What an open file is ready for, as poll's revents (IN 1, OUT 4, ERR 8, HUP 16) for the events asked. */
+static int sig_waits(u64 set);
 static short fd_ready(struct F *f, short ev) {
 	short rv = 0;
 	if (f->kind == F_TCP || f->kind == F_UDP) { if ((ev & 1) && sock_in(f)) rv |= 1; if ((ev & 4) && (f->kind == F_UDP || f->sock >= 0)) rv |= 4; if (f->kind == F_TCP && !f->busy && f->cerr) rv |= 8 | (ev & 4); if (f->kind == F_TCP && f->closed && f->pos >= f->size) rv |= 16; }
 	else if (f->kind == F_CON) { if ((ev & 1) && line_at < line_n) rv |= 1; rv |= ev & 4; }
 	else if (f->kind == F_PIPE) { if (f->rp && pipe_in(f)) rv |= pp[f->rp - 1].n ? (ev & 1) : 16 | (ev & 1); if (f->wp && pipe_out(f)) rv |= pp[f->wp - 1].rd ? (ev & 4) : 8; }
 	else if (f->kind == F_EVENT) rv = (f->size ? ev & 1 : 0) | (ev & 4);
+	else if (f->kind == F_INOT) rv = ((struct Ino *)f->data)->qn ? ev & 1 : 0;
+	else if (f->kind == F_TIMER) rv = f->pos && lx_ticks() >= f->pos ? ev & 1 : 0;
+	else if (f->kind == F_SIGFD) rv = sig_waits(f->size) >= 0 ? ev & 1 : 0;
+	else if (f->kind == F_PIDFD) rv = pid_there((u32)f->size) == 1 ? 0 : ev & 1;
 	else if (f->kind == F_EPOLL) rv = (ev & 1) && ep_any(f, 0) ? 1 : 0;
 	else rv = ev & 5;
 	return rv;
@@ -1386,14 +1471,14 @@ static i64 sys_epoll_wait(int ep, u8 *out, i64 max, i64 ms) {
 }
 /* rename (2026-12-12): the disk has no renaming, so the file is written under the new name and the old one
  * goes; files open by the old name follow it. Folders are not moved (EXDEV, as across disks). */
-__attribute__((noinline, minsize)) static i64 sys_rename(const char *a, const char *b) {
-	{ const char *x = path(a), *y = path(b); int ra = is_ram(x), rb = is_ram(y);
+__attribute__((noinline, minsize)) static i64 sys_rename2(const char *a, const char *b) {
+	{ nofol = 1; const char *x = path(a); nofol = 1; const char *y = path(b); int ra = is_ram(x), rb = is_ram(y);
 	  if (ra || rb) {
 		if (ra != rb) return E(18);   /* EXDEV */
 		static char p[256], q[256]; move(p, x, len(x) + 1); move(q, y, len(y) + 1);
 		if (same(p, q)) return 0;
 		for (u32 o = 1; o < MAX_OFD; o++) if (ofd[o].kind == F_FILE && ofd[o].ram && same(ofd[o].name, p)) flush(&ofd[o]);
-		int e = rf_find(p);
+		int e = rf_find(p); if (e < 0) e = rf_link(p);
 		if (e < 0) {   /* a folder: every name under it */
 			if (!rf_isdir(p)) return E(ENOENT);
 			u64 k = len(p), m = len(q);
@@ -1401,7 +1486,7 @@ __attribute__((noinline, minsize)) static i64 sys_rename(const char *a, const ch
 				u64 rest = len(rf[i].name + k); if (m + rest > 255) continue; char t[256]; move(t, q, m); move(t + m, rf[i].name + k, rest + 1); move(rf[i].name, t, m + rest + 1); }
 			return 0;
 		}
-		int old = rf_find(q); if (old >= 0) rf_del(old);
+		int old = rf_find(q); if (old < 0) old = rf_link(q); if (old >= 0) rf_del(old);
 		move(rf[e].name, q, len(q) + 1);
 		for (u32 o = 1; o < MAX_OFD; o++) if (ofd[o].kind == F_FILE && ofd[o].ram && same(ofd[o].name, p)) move(ofd[o].name, q, len(q) + 1);
 		return 0;
@@ -1418,6 +1503,11 @@ __attribute__((noinline, minsize)) static i64 sys_rename(const char *a, const ch
 	if (!ok) return E(EIO);
 	for (u32 o = 1; o < MAX_OFD; o++) if (ofd[o].kind == F_FILE && same(ofd[o].name, p)) move(ofd[o].name, q, m + 1);
 	return 0;
+}
+COLD i64 sys_rename(const char *a, const char *b) {
+	i64 r = sys_rename2(a, b); if (r || !ino_n) return r;
+	char p[256]; nofol = 1; const char *x = path(a); move(p, x, len(x) + 1); nofol = 1; x = path(b);
+	u32 d = rf_isdir(x) ? 0x40000000 : 0; ino_cookie++; notify2(p, 0x40 | d, ino_cookie); notify2(x, 0x80 | d, ino_cookie); return 0;
 }
 static i64 sys_poll(u8 *p, i64 nfds, i64 timeout_ms) {
 	u64 s = lx_ticks();
@@ -1449,7 +1539,7 @@ static i64 fb_ioctl(u64 req, u8 *a) {
 static u64 lx_cs, lx_ss, st_faults;
 static struct Ctx rctx __attribute__((aligned(16)));
 static void fx_clean(u8 *fx) { zero(fx, 512); *(u16 *)fx = 0x37F; *(u32 *)(fx + 24) = 0x1F80; }
-static int sig_deliver(struct Ctx *c, int sig, int code, u64 addr, int forced) {
+__attribute__((minsize)) static int sig_deliver(struct Ctx *c, int sig, int code, u64 addr, int forced) {
 	struct SA *a = &pr[cp].sa[sig]; struct T *t = &th[cur];
 	if (a->h <= 1 || (forced && (t->mask & SIGBIT(sig)))) return 0;   /* a fault with no handler, or blocked: fatal */
 	u64 sp = c->rsp - 128;
@@ -1497,7 +1587,7 @@ static void sig_async(i64 r) {
 /* An interrupt while the program computed: the kernel's handler, then what a call would do (F12/Esc, the other
  * threads' turn after 10 ms, a pending signal), and the program goes on with all its registers. */
 void lx_irq(struct Ctx *c) {
-	lx_callvec(c->vec);
+	lx_callvec(c->vec); idle_run = 0;
 	__asm__ volatile("sti");
 	escape_check();
 	if (nlive > 1 && lx_ticks() - th[cur].t0 >= 10) th_yield();
@@ -1554,7 +1644,7 @@ u64 lx_kfault(u64 *f) {
 static u8 idt_me[4096] __attribute__((aligned(16))), idt_user[4096] __attribute__((aligned(16))), gdt_me[4096] __attribute__((aligned(16)));
 static u8 tss_me[104] __attribute__((aligned(16))), ist_me[16384] __attribute__((aligned(16)));
 static struct Idtr idtr_old, idtr_new, gdtr_old, gdtr_new; static u32 gdt_on;
-static void idt_start(void) {
+__attribute__((minsize)) static void idt_start(void) {
 	__asm__ volatile("sidt %0" : "=m"(idtr_old));
 	u32 n = idtr_old.lim + 1u; if (n > 4096) n = 4096;
 	move(idt_me, (void *)idtr_old.base, n);
@@ -1597,7 +1687,9 @@ static void idt_end(void) { if (gdt_on) { __asm__ volatile("lgdt %0" :: "m"(gdtr
 
 /* F12 ends the program, whatever it is doing (2026-11-21: NetSurf without keys left the HP with no way out). */
 static u32 esc_tail;
+static void itm_run(void); static u64 itm_next;
 static void escape_check(void) {
+	if (itm_next && lx_ticks() >= itm_next) itm_run();
 	if (quiet) { if (lx_ticks() > q_end) { e9("[linux: tiempo agotado]\n"); text("\n[linux: tiempo agotado, programa detenido]\n"); exit_code = 124; lx_leave(124); } return; }
 	long c = K->trykey(); if (c >= 0) { st_try++; if (c == 27) { e9("[linux: Esc, fin]\n"); exit_code = 130; lx_leave(130); } }
 	if (!SCAN) return;
@@ -1605,13 +1697,13 @@ static void escape_check(void) {
 }
 static i64 sys_execve(const char *p, const char *const *av, const char *const *ev);
 /* unlink, rmdir, mkdir and link (2026-12-16, with the RAM files), out of the big switch. */
-__attribute__((noinline, minsize)) static i64 files_call(i64 nr, i64 a1, i64 a2, i64 a3) {
+__attribute__((noinline, minsize)) static i64 files_call2(i64 nr, i64 a1, i64 a2, i64 a3) {
 	i64 a4 = a3;
 	switch (nr) {
-	case 87: case 263: { const char *p = path((const char *)(nr == 87 ? a1 : a2));
-		if (is_ram(p)) { int r = rf_find(p); if (r >= 0) { rf_del(r); return 0; } if (nr == 263 && (a3 & 0x200) && rf_isdir(p)) { for (u32 i = 0; i < MAX_RF; i++) if (rf[i].used && rf[i].dir && same(rf[i].name, p)) rf_del((int)i); return 0; } return E(ENOENT); }
+	case 87: case 263: { nofol = 1; const char *p = path((const char *)(nr == 87 ? a1 : a2));
+		if (is_ram(p)) { int r = rf_find(p); if (r < 0) r = rf_link(p); if (r >= 0) { rf_del(r); return 0; } if (nr == 263 && (a3 & 0x200) && rf_isdir(p)) { for (u32 i = 0; i < MAX_RF; i++) if (rf[i].used && rf[i].dir == 1 && same(rf[i].name, p)) rf_del((int)i); return 0; } return E(ENOENT); }
 		if (find(p) < 0) return E(ENOENT); dc_drop_name(p); return D->borrar(p) ? 0 : E(EIO); }
-	case 84: { const char *p = path((const char *)a1); if (is_ram(p) && rf_ready()) { for (u32 i = 0; i < MAX_RF; i++) if (rf[i].used && rf[i].dir && same(rf[i].name, p)) rf_del((int)i); return 0; } return 0; }   /* rmdir */
+	case 84: { const char *p = path((const char *)a1); if (is_ram(p) && rf_ready()) { for (u32 i = 0; i < MAX_RF; i++) if (rf[i].used && rf[i].dir == 1 && same(rf[i].name, p)) rf_del((int)i); return 0; } return 0; }   /* rmdir */
 	case 83: case 258: { const char *p = path((const char *)(nr == 83 ? a1 : a2)); if (is_ram(p)) rf_mkdir(p); return 0; }   /* mkdir: on the disk folders are part of the names */
 	case 86: case 265: {   /* link: the disk has no hard links (sqlite then works without them); a RAM file is copied (WebKit's cache) */
 		const char *x = path((const char *)(nr == 86 ? a1 : a2)); static char p[256]; move(p, x, len(x) + 1);
@@ -1621,6 +1713,14 @@ __attribute__((noinline, minsize)) static i64 files_call(i64 nr, i64 a1, i64 a2,
 		return rf_store(q, rf[r].data ? rf[r].data : (const u8 *)"", rf[r].size) ? 0 : E(28); }
 	}
 	return E(ENOSYS);
+}
+#include "lx_mas.h"
+COLD i64 files_call(i64 nr, i64 a1, i64 a2, i64 a3) {
+	if (!ino_n) return files_call2(nr, a1, a2, a3);
+	const char *n = (const char *)(nr == 87 || nr == 83 || nr == 84 ? a1 : nr == 86 ? a2 : nr == 265 ? a3 : a2); u32 mk = nr == 83 || nr == 258, d = mk || nr == 84 || (nr == 263 && (a3 & 0x200)) ? 0x40000000 : 0;
+	nofol = 1; int was = !stat_path(n, (u8 [144]){0}); i64 r = files_call2(nr, a1, a2, a3);
+	if (!r && mk == !was) { nofol = 1; notify(path(n), (mk || nr == 86 || nr == 265 ? 0x100 : 0x200) | d); }
+	return r;
 }
 static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6);
    /* LXTRAZA=1 before the program: every failed call to the debug port (2026-12-15, WebKit) */
@@ -1634,7 +1734,7 @@ i64 lx_sys(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	return r;
 }
 static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
-	escape_check(); st_calls++;
+	escape_check(); st_calls++; idle_run = 0;
 	if (nlive > 1 && lx_ticks() - th[cur].t0 >= 10) th_yield();   /* 10 ms running: the others' turn */
 	switch (nr) {
 	case 0: return sys_read((int)a1, (u8 *)a2, (u64)a3);
@@ -1664,9 +1764,10 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 		if (b < 0 || b + a2 < 0) return E(EINVAL);
 		FD(a1).pos = (u64)(b + a2); return (i64)FD(a1).pos;
 	}
-	case 4: case 6: { i64 r = stat_path((const char *)a1, (u8 *)a2); if (r < 0) { e9("[linux: stat "); e9((const char *)a1); e9(" falla]\n"); } return r; }
+	case 6: nofol = 1; __attribute__((fallthrough));
+	case 4: { i64 r = stat_path((const char *)a1, (u8 *)a2); if (r < 0) { e9("[linux: stat "); e9((const char *)a1); e9(" falla]\n"); } return r; }
 	case 5: return stat_fd((int)a1, (u8 *)a2);
-	case 262: { const char *p = (const char *)a2; if (!p[0] && (a4 & 0x1000)) return stat_fd((int)a1, (u8 *)a3); return stat_path(p, (u8 *)a3); }
+	case 262: { const char *p = (const char *)a2; if (!p[0] && (a4 & 0x1000)) return stat_fd((int)a1, (u8 *)a3); nofol = (a4 & 0x100) != 0; return stat_path(p, (u8 *)a3); }
 	case 21: return stat_path((const char *)a1, (u8 [144]){0}) ? E(ENOENT) : 0;                       /* access */
 	case 269: case 439: return stat_path((const char *)a2, (u8 [144]){0}) ? E(ENOENT) : 0;           /* faccessat(2) */
 	case 217: return sys_getdents((int)a1, (u8 *)a2, (u64)a3);
@@ -1680,7 +1781,11 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 		if (a1 < 0 || a1 >= MAX_FD || !FD(a1).kind) return E(EBADF);
 		if (a2 == 0 || a2 == 1030) { if (a3 < 0 || a3 >= MAX_FD) return E(EINVAL); int j = fd_free_from((int)a3); if (j < 0) return E(EMFILE); fd_share((int)a1, j, a2 == 1030); return j; }
 		if (a2 == 1) return pr[cp].cx[a1]; if (a2 == 2) { pr[cp].cx[a1] = (u8)(a3 & 1); return 0; }
-		if (a2 == 3) return (FD(a1).write ? 2 : 0) | (FD(a1).nb ? 04000 : 0); if (a2 == 4) FD(a1).nb = (a3 & 04000) != 0; return 0;
+		if (a2 == 3) return (FD(a1).write ? 2 : 0) | (FD(a1).nb ? 04000 : 0); if (a2 == 4) FD(a1).nb = (a3 & 04000) != 0;
+		/* F_GETLK, F_OFD_GETLK (2026-12-20): nobody holds a lock (F_SETLK always succeeds), and it has to be said: with l_type
+		 * left as asked, SQLite took its WAL for locked by another, and every page using localStorage waited for ever. */
+		if (a2 == 5 || a2 == 36) *(u16 *)a3 = 2;
+		return 0;
 	case 16: /* ioctl */
 		if (a1 < 0 || a1 >= MAX_FD || !FD(a1).kind) return E(EBADF);
 		if (FD(a1).kind == F_FB) return fb_ioctl((u64)a2, (u8 *)a3);
@@ -1766,14 +1871,23 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	case 59: return sys_execve((const char *)a1, (const char *const *)a2, (const char *const *)a3);
 	case 322: return sys_execve((const char *)a2, (const char *const *)a3, (const char *const *)a4);   /* execveat */
 	case 61: { i64 r = sys_wait(a1, (u32 *)a2, (u64)a3, 0, 0); if (r > 0 && a4) zero((void *)a4, 144); return r; }   /* wait4 */
-	case 247: { if (!(a4 & 4)) return E(EINVAL); i64 r = sys_wait(a1 == 1 ? a2 : -1, 0, (u64)a4, (u8 *)a3, (a4 & 0x1000000) != 0); if (r > 0 && a5) zero((void *)a5, 144); return r < 0 ? r : 0; }   /* waitid */
+	case 247: { if (!(a4 & 4)) return E(EINVAL); a1 = (int)a1; if (a1 == 3 && (a2 < 0 || a2 >= MAX_FD || FD(a2).kind != F_PIDFD)) return E(EBADF); i64 r = sys_wait(a1 == 1 ? a2 : a1 == 3 ? (i64)FD(a2).size : -1, 0, (u64)a4, (u8 *)a3, (a4 & 0x1000000) != 0); if (r > 0 && a5) zero((void *)a5, 144); return r < 0 ? r : 0; }   /* waitid */
 	case 22: return sys_pipe((int *)a1, 0);
 	case 53: return sys_socketpair(a1, a2, (int *)a4);
 	case 284: case 290: { int i = new_fd(); if (i < 0) return E(EMFILE); FD(i).kind = F_EVENT; FD(i).size = (u64)(u32)a1; FD(i).write = 1; if (nr == 290) { FD(i).nb = (a2 & 04000) != 0; if (a2 & 02000000) pr[cp].cx[i] = 1; } return i; }   /* eventfd */
 	case 213: case 291: { int i = new_fd(); if (i < 0) return E(EMFILE); u64 b = mem_get0(4); if (!b) { fd_close(i); return E(ENOMEM); } struct F *f = &FD(i); f->kind = F_EPOLL; f->data = (u8 *)b; f->cap = 4 * 4096; f->size = 0; if (nr == 291 && (a1 & 02000000)) pr[cp].cx[i] = 1; return i; }   /* epoll_create */
 	case 233: return sys_epoll_ctl((int)a1, (int)a2, (int)a3, (const u8 *)a4);
 	case 232: case 281: return sys_epoll_wait((int)a1, (u8 *)a2, a3, a4);
-	case 441: { const u64 *ts = (const u64 *)a4; return sys_epoll_wait((int)a1, (u8 *)a2, a3, ts ? (i64)(ts[0] * 1000 + ts[1] / 1000000) : -1); }
+	case 441: { const u64 *ts = (const u64 *)a4; return sys_epoll_wait((int)a1, (u8 *)a2, a3, ts ? (i64)ts_ms(ts) : -1); }
+	case 34: case 36: case 37: case 38: case 40: case 73: case 76: case 85: case 103: case 105: case 106: case 109: case 113: case 114: case 115: case 116: case 117: case 118: case 119: case 120: case 121: case 122: case 123:
+	case 128: case 133: case 140: case 141: case 162: case 165: case 166: case 172: case 173: case 259: case 272: case 275: case 276: case 282: case 283: case 285: case 286: case 287: case 289: case 295: case 296: case 299: case 306: case 307: case 308: case 326: case 436:
+		return mas_call(nr, a1, a2, a3, a4, a5, a6);
+	case 88: return sys_symlink((const char *)a1, (const char *)a2);
+	case 266: return sys_symlink((const char *)a1, (const char *)a3);
+	case 188: case 189: case 190: case 191: case 192: case 193: case 194: case 195: case 196: case 197: case 198: case 199: return xattr_call(nr, (nr - 188) % 3 == 2 ? (int)a1 : a1, a2, a3, a4, (u32)a5);
+	case 253: case 254: case 255: case 294: return inotify_call(nr, (int)a1, nr == 255 ? (int)a2 : a2, (u32)a3);   /* ints in Linux: the upper half may hold anything */
+	case 424: case 434: return pidfd_call(nr, (int)a1, (int)a2, (u32)a4);
+	case 142: case 143: case 144: case 145: return sched_call(nr, (int)a1, nr == 144 ? (i64)(u32)a2 : a2, a3);
 	case 82: return sys_rename((const char *)a1, (const char *)a2);
 	case 264: case 316: return sys_rename((const char *)a2, (const char *)a4);   /* renameat, renameat2 */
 	case 90: case 91: case 92: case 93: case 94: case 260: case 268: case 280: case 132: case 235: return 0;   /* chmod, chown, utimes...: the disk keeps no owners, modes or times */
@@ -1792,15 +1906,16 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	}                       /* statx: callers fall back to stat */
 	case 293: return sys_pipe((int *)a1, (u64)a2);
 	case 228: case 96: case 201: { /* clock_gettime, gettimeofday, time */
-		u64 ms = (nr == 228 && a1 != 0 && a1 != 5 && a1 != 8 && a1 != 11) ? lx_ticks() : now_ms();
+		int mono = nr == 228 && a1 != 0 && a1 != 5 && a1 != 8 && a1 != 11; u64 ms, ns;
+		do { ms = mono ? lx_ticks() : now_ms(); ns = lx_frac(); } while (ms != (mono ? lx_ticks() : now_ms()));   /* both of the same millisecond */
 		if (nr == 201) { if (a1) *(u64 *)a1 = ms / 1000; return (i64)(ms / 1000); }
 		u64 *t = (u64 *)(nr == 228 ? a2 : a1); if (!t) return 0;
-		t[0] = ms / 1000; t[1] = (ms % 1000) * (nr == 228 ? 1000000 : 1000); return 0;
+		t[0] = ms / 1000; t[1] = (ms % 1000 * 1000000 + ns) / (nr == 228 ? 1 : 1000); return 0;
 	}
-	case 229: { u64 *t = (u64 *)a2; if (t) { t[0] = 0; t[1] = 1000000; } return 0; }   /* clock_getres: 1 ms */
+	case 229: { u64 *t = (u64 *)a2; if (t) { t[0] = 0; t[1] = tsc_per_ms ? 1000 : 1000000; } return 0; }   /* clock_getres */
 	case 35: case 230: { /* nanosleep, clock_nanosleep */
 		const u64 *t = (const u64 *)(nr == 35 ? a1 : a3);
-		u64 ms = t[0] * 1000 + t[1] / 1000000, s = lx_ticks();
+		u64 ms = ts_ms(t), s = lx_ticks();
 		if (nr == 230 && (a2 & 1)) { u64 now = a1 == 0 ? now_ms() : lx_ticks(); ms = ms > now ? ms - now : 0; }
 		if (!ms) { th_yield(); return 0; }
 		(void)s; th[cur].until = lx_ticks() + ms; th[cur].state = T_SLEEP; th_block();
@@ -1846,10 +1961,10 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 		for (u64 j = 0; j < n; j++) v[j] = 1;
 		return 0; }
 	case 7: return sys_poll((u8 *)a1, a2, a3);
-	case 271: { const u64 *ts = (const u64 *)a3; return sys_poll((u8 *)a1, a2, ts ? (i64)(ts[0] * 1000 + ts[1] / 1000000) : -1); }
+	case 271: { const u64 *ts = (const u64 *)a3; return sys_poll((u8 *)a1, a2, ts ? (i64)ts_ms(ts) : -1); }
 	case 23: case 270: { /* select, pselect6: the sets, through the same readiness as poll */
 		u64 *rs = (u64 *)a2, *ws = (u64 *)a3, *es = (u64 *)a4; i64 ms = -1;
-		if (a5) { const u64 *tv = (const u64 *)a5; ms = (i64)(tv[0] * 1000 + (nr == 23 ? tv[1] / 1000 : tv[1] / 1000000)); }
+		if (a5) { const u64 *tv = (const u64 *)a5; ms = (i64)(tv[0] * 1000 + (nr == 23 ? (tv[1] + 999) / 1000 : (tv[1] + 999999) / 1000000)); }
 		if (a1 > MAX_FD) a1 = MAX_FD;
 		u64 rin = rs ? rs[0] : 0, win = ws ? ws[0] : 0, s = lx_ticks();
 		for (;;) {
@@ -1858,7 +1973,7 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 				u64 bit = 1ull << i; if (!((rin | win) & bit)) continue;
 				struct F *f = &FD(i); if (!f->kind) return E(EBADF);
 				int in = 0, out = 0;
-				if (f->kind == F_TCP || f->kind == F_UDP) { in = sock_in(f); out = f->kind == F_UDP || f->sock >= 0 || (!f->busy && f->cerr); } else if (f->kind == F_CON) { in = line_at < line_n; out = 1; } else if (f->kind == F_PIPE || f->kind == F_EVENT) { short r = fd_ready(f, 5); in = (r & 17) != 0; out = (r & 12) != 0; } else in = out = 1;
+				if (f->kind == F_TCP || f->kind == F_UDP) { in = sock_in(f); out = f->kind == F_UDP || f->sock >= 0 || (!f->busy && f->cerr); } else if (f->kind == F_CON) { in = line_at < line_n; out = 1; } else if (f->kind == F_PIPE || f->kind == F_EVENT || f->kind == F_INOT || f->kind == F_PIDFD || f->kind == F_TIMER || f->kind == F_SIGFD) { short r = fd_ready(f, 5); in = (r & 17) != 0; out = (r & 12) != 0; } else in = out = 1;
 				if ((rin & bit) && in) { ro |= bit; n++; } if ((win & bit) && out) { wo |= bit; n++; }
 			}
 			if (n || ms == 0 || (ms > 0 && lx_ticks() - s >= (u64)ms)) { if (rs) rs[0] = ro; if (ws) ws[0] = wo; if (es) es[0] = 0; return n; }
@@ -1929,7 +2044,7 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	case 51: case 52: if (a1 >= 0 && a1 < MAX_FD && FD(a1).kind == F_PIPE && FD(a1).unx) { zero((u8 *)a2, 2); *(u16 *)a2 = 1; *(u32 *)a3 = 2; return 0; }
 	{ struct F *s = sockf(a1); if (!s) return E(ENOTSOCK); u8 *o = (u8 *)a2; zero(o, 16); *(u16 *)o = 2; if (nr == 52) move(o, s->peer, 16); else { *(u32 *)(o + 4) = sw32(R->ip); *(u16 *)(o + 2) = sw16((u16)s->lport); } *(u32 *)a3 = 16; return 0; }
 	}
-	if (nr >= 0 && nr < 512 && !(told[nr / 8] & (1 << (nr % 8)))) { told[nr / 8] |= (u8)(1 << (nr % 8)); text("[linux: llamada "); dec((u64)nr); text(" sin hacer]\n"); }
+	if (nr >= 0 && nr < 512 && !(told[nr / 8] & (1 << (nr % 8)))) { told[nr / 8] |= (u8)(1 << (nr % 8)); e9("[linux: llamada "); e9n((u64)nr); e9(" sin hacer]\n"); }
 	return E(ENOSYS);
 }
 
@@ -1938,7 +2053,7 @@ struct Ehdr { u8 ident[16]; u16 type, machine; u32 version; u64 entry, phoff, sh
 struct Phdr { u32 type, flags; u64 offset, vaddr, paddr, filesz, memsz, align; };
 /* An ELF of the data disk into memory (position-independent: static-pie, a program with a loader, or the loader
  * itself): where it went, its program headers, its entry, and the loader it names (or ""). 0, or what is wrong. */
-static const char *elf_load(int e, u64 *base, u64 *phdr, u64 *entry, u32 *phnum, char *interp) {
+__attribute__((minsize)) static const char *elf_load(int e, u64 *base, u64 *phdr, u64 *entry, u32 *phnum, char *interp) {
 	struct F img; zero(&img, sizeof img); interp[0] = 0; *phdr = 0;
 	if (!load(&img, e)) return "error de lectura";
 	const struct Ehdr *h = (const struct Ehdr *)img.data;
@@ -1966,7 +2081,7 @@ static const char *elf_load(int e, u64 *base, u64 *phdr, u64 *entry, u32 *phnum,
  * the loader then maps the libraries itself through open and mmap), with a stack of 8 MiB: at its top the
  * strings, then argc, argv, envp and the aux vector. Where to start and the stack pointer; 0, or what is wrong. */
 static char img_err[160];
-static const char *image(int e, const char *const *av, u32 na, const char *const *ev, u32 ne, u64 *pc, u64 *psp) {
+__attribute__((minsize)) static const char *image(int e, const char *const *av, u32 na, const char *const *ev, u32 ne, u64 *pc, u64 *psp) {
 	u64 base, phdr, entry, ibase = 0, ientry = 0; u32 phnum; char interp[96];
 	const char *err = elf_load(e, &base, &phdr, &entry, &phnum, interp);
 	if (!err && interp[0]) {
@@ -1996,7 +2111,7 @@ static const char *image(int e, const char *const *av, u32 na, const char *const
  * other threads end, its close-on-exec files close, its memory goes only once the new program is in, and the call
  * "returns" at the new program's start. A vfork parent goes on from here. */
 #define OLD_OWN 0xFFFFFFFFu
-static i64 sys_execve(const char *p, const char *const *av, const char *const *ev) {
+__attribute__((minsize)) static i64 sys_execve(const char *p, const char *const *av, const char *const *ev) {
 	static char xb[32768]; static const char *xa[64], *xe[64]; u64 xn = 0; u32 na = 0, ne = 0;
 	char prog[100]; { const char *q = path(p); u64 n = len(q); if (n > 95) return E(36); move(prog, q, n + 1); }
 	int e = find(prog); if (e < 0) return is_dir(prog) ? E(13) : E(ENOENT);
@@ -2043,7 +2158,7 @@ static i64 sys_execve(const char *p, const char *const *av, const char *const *e
 static u64 run_main(const struct Kapi *k, const char *args);
 /* One program at a time (2026-12-13: coder's lab runs it from its own task, the user from the console): LINUX.MOD's
  * state is all static, so a second run waits for nothing and is refused before it touches any of it. */
-u64 mod_main(const struct Kapi *k, const char *args) {
+__attribute__((minsize)) u64 mod_main(const struct Kapi *k, const char *args) {
 	if (k->find("linux.ocupado")) {
 		const char *a = args; while (*a == ' ') a++;
 		if (*a != '>') k->print("linux: ya hay un programa de Linux en marcha\n");
@@ -2167,7 +2282,7 @@ static u64 run_main(const struct Kapi *k, const char *args) {
 		if (CC) for (u32 i = 0; i < MAX_DC; i++) if (dc[i].hits & 0x80000000u) dc[i].hits &= 0x7FFFFFFFu;
 		D->escribir("linux_tiempos.txt", (const u8 *)tmk, tmk_n);
 	}
-	mem_all_back();
+	mem_all_back(); dc_end();
 	D->cerrar();
 	/* What was typed for the program does not reach the console; a program that drew leaves it clean. */
 	if (!quiet) { while (k->trykey() >= 0) {} if (used_fb) k->cls(); }

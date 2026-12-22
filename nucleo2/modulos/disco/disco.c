@@ -332,10 +332,15 @@ static int d_aplicar(const u8 *pkg, u64 bytes) {
 	hmac_pad(&s, key, 0x5c); sha_add(&s, tag, 32); sha_end(&s, tag); zero(key, 32);
 	u8 d = 0; for (u32 i = 0; i < 32; i++) d |= tag[i] ^ pkg[bytes - 32 + i];
 	if (d) { error("FIRMA NO VALIDA: no se ha cambiado nada"); return 0; }
+	/* Past the end of the pack the disk may keep what it had before the system was installed (INSTALAR.MOD did not clean
+	 * it, 2026-12-22: the laptop refused a bigger pack): nothing of ours is there, it counts as zeros. */
+	if (!blk(BUF, 0x9000, 1, 0)) { error("Error de lectura: no se ha cambiado nada"); return 0; }
+	u32 tail = KEY_LBA; { u32 t = *(const u32 *)(BUF + 8); if (*(const u64 *)BUF == *(const u64 *)"SYSAIPK1" && t && t <= (KEY_LBA - 0x9000) * 512u) tail = 0x9000 + (t + 511) / 512; }
 	/* Every block must be the old one or already the new one: otherwise this HP has another version. */
 	for (u32 i = 0; i < count; i++) {
 		u32 b = tab[i * 3]; if ((u64)(b + 1) * PART_SECTORS > KEY_LBA) { error("Bloque fuera del sistema: no se ha cambiado nada"); return 0; }
 		if (!blk(BUF, (u64)b * PART_SECTORS, PART_SECTORS, 0)) { error("Error de lectura: no se ha cambiado nada"); return 0; }
+		for (u32 k = 0; k < PART_SECTORS; k++) if (b * PART_SECTORS + k >= tail) zero(BUF + k * 512, 512);
 		u32 c = csum(BUF); if (c != tab[i * 3 + 1] && c != tab[i * 3 + 2]) { error("El HP no tiene la version esperada: no se ha cambiado nada"); return 0; }
 		if (csum(data + (u64)i * PART_BYTES) != tab[i * 3 + 2]) { error("Actualizacion danada"); return 0; }
 	}

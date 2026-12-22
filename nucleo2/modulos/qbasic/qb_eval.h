@@ -12,6 +12,9 @@ static void expect(int k) { if (!accept(k)) qerr(E_SYNTAX); }
 static int at_end(void) { int k = T[pc].k; return k == ':' || k == TK_EOL || k == TK_END || k == K_ELSE; }
 
 static V eval(void);
+/* qb_mas.h: what is ours beyond QBasic, by the name's id (0 = the program's own name) */
+static uint8_t *xof; static int mas_any;
+static int mas_value_at(const Tok *t); static int mas_here(void) { return mas_any && TK == TK_ID && xof[T[pc].b] && mas_value_at(&T[pc]); } static V mas_call(int x); static int mas_andalso(void), mas_orelse(void);
 static double eval_num(void) { V v = eval(); return need_num(&v); }
 static int32_t eval_int(void) { double n = eval_num(); return (int32_t)fit(n, T_INT); }
 static int32_t eval_lng(void) { double n = eval_num(); return (int32_t)fit(n, T_LNG); }
@@ -56,6 +59,8 @@ static V arith(int op, V a, V b) {
 		}
 		break; }
 	}
+	/* Whole numbers keep all their figures until they are stored, as in QBasic: 2 ^ 31 - 1 (2026-12-20) */
+	if (t == T_SNG && op != '/' && op != '^' && (r > 16777216.0 || r < -16777216.0) && r < 9007199254740992.0 && r > -9007199254740992.0 && x == f_rint(x) && y == f_rint(y)) return vnum(r, t);
 	return vnum(fit(r, t), t);
 }
 static V logic(int op, V a, V b) {
@@ -143,6 +148,7 @@ static V name_value(void) {
 		/* an array of the same name wins; inside the function its bare name is a call too (recursion) */
 		if (!(t->f && arr_find(id))) { pc++; return call_function(p); }
 	}
+	if (mas_any && xof[t->b]) { int x = mas_value_at(t); if (x) return mas_call(x); }
 	LV l; parse_lv(&l); return lv_get(&l);
 }
 
@@ -200,8 +206,34 @@ static V e_not(void) {
 	}
 	return e_rel();
 }
-static V e_and(void) { V a = e_not(); while (TK == K_AND) { pc++; a = logic(K_AND, a, e_not()); } return a; }
-static V e_or(void) { V a = e_and(); while (TK == K_OR) { pc++; a = logic(K_OR, a, e_and()); } return a; }
+/* ANDALSO, ORELSE: the right side is only looked at when it counts */
+__attribute__((noinline)) static void skip_operand(int orelse) {
+	int d = 0;
+	for (; TK != TK_EOL && TK != TK_END; pc++) {
+		int k = TK;
+		if (k == '(') { d++; continue; } if (k == ')') { if (!d) return; d--; continue; }
+		if (d) continue;
+		if (k == ',' || k == ';' || k == ':' || k == K_THEN || k == K_GOTO || k == K_ELSE || k == K_TO || k == K_STEP || k == K_OR || k == K_XOR || k == K_EQV || k == K_IMP || mas_orelse()) return;
+		if (!orelse && (k == K_AND || mas_andalso())) return;
+	}
+}
+/* apart, so the usual expression stays as fast as it was */
+__attribute__((noinline)) static V and_more(V a) {
+	for (;;) {
+		if (TK == K_AND) { pc++; a = logic(K_AND, a, e_not()); }
+		else if (mas_any && mas_andalso()) { pc++; int c = need_num(&a) != 0; if (c) { V b = e_not(); c = need_num(&b) != 0; } else skip_operand(0); a = vnum(c ? -1 : 0, T_INT); }
+		else return a;
+	}
+}
+static V e_and(void) { V a = e_not(); return TK == K_AND || (mas_any && TK == TK_ID) ? and_more(a) : a; }
+__attribute__((noinline)) static V or_more(V a) {
+	for (;;) {
+		if (TK == K_OR) { pc++; a = logic(K_OR, a, e_and()); }
+		else if (mas_any && mas_orelse()) { pc++; int c = need_num(&a) != 0; if (!c) { V b = e_and(); c = need_num(&b) != 0; } else skip_operand(1); a = vnum(c ? -1 : 0, T_INT); }
+		else return a;
+	}
+}
+static V e_or(void) { V a = e_and(); return TK == K_OR || (mas_any && TK == TK_ID) ? or_more(a) : a; }
 static V e_xor(void) { V a = e_or(); while (TK == K_XOR) { pc++; a = logic(K_XOR, a, e_or()); } return a; }
 static V e_eqv(void) { V a = e_xor(); while (TK == K_EQV) { pc++; a = logic(K_EQV, a, e_xor()); } return a; }
 static V eval(void) { V a = e_eqv(); while (TK == K_IMP) { pc++; a = logic(K_IMP, a, e_eqv()); } return a; }

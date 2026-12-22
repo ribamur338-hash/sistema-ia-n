@@ -141,9 +141,51 @@ static int is_alpha(int c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 
 static int is_digit(int c) { return c >= '0' && c <= '9'; }
 static int is_alnum(int c) { return is_alpha(c) || is_digit(c) || c == '_'; }
 
+/* Names with points in them (2026-12-20: "SUB room3.1", "start.flag"), as QBasic has them: a point joins two words
+ * unless the first is a record ("DIM p AS Persona": p.x is its field). */
+static int32_t *recs; static int32_t nrecs, crecs;
+static void find_records(const char *s, uint32_t n) {
+	recs = 0; nrecs = crecs = 0;
+	uint32_t ws = 0, we = 0; int as = 0, depth = 0;      /* the last word before AS, at no depth */
+	for (uint32_t i = 0; i < n; ) {
+		char c = s[i];
+		if (c == '"') { i++; while (i < n && s[i] != '"' && s[i] != '\n') i++; if (i < n && s[i] == '"') i++; as = 0; we = ws; continue; }
+		if (c == '\'') { while (i < n && s[i] != '\n') i++; continue; }
+		if (c == '\n') { as = 0; we = ws; depth = 0; i++; continue; }
+		if (!is_alpha(c)) {
+			if (c == '(') depth++; else if (c == ')') { if (depth) depth--; }
+			else if (c != ' ' && c != '\t' && !depth) { as = 0; we = ws; }
+			i++; continue;
+		}
+		uint32_t j = i; while (j < n && is_alnum(s[j])) j++;
+		int k = kw_find(s + i, (int)(j - i));
+		if (k == K_REM) { while (i < n && s[i] != '\n') i++; continue; }
+		if (k == K_AS) { as = we > ws; i = j; continue; }
+		if (as && !k) {
+			char b[42]; int m = 0; for (uint32_t q = ws; q < we && m < 41; q++) b[m++] = s[q]; b[m] = 0;
+			if (nrecs == crecs) { int32_t z = crecs ? crecs * 2 : 64; int32_t *t = qalloc(4 * (uint64_t)z); if (recs) { mcpy(t, recs, 4 * (uint64_t)nrecs); qfree(recs); } recs = t; crecs = z; }
+			recs[nrecs++] = intern(b, 0);
+		}
+		as = 0;
+		if (!depth || (j < n && s[j] != ')')) { ws = i; we = j; }   /* a parameter (p AS Persona) counts too */
+		i = j;
+	}
+}
+/* The end of the name that starts at i and whose first word ends at j, with its points */
+static uint32_t pointed(const char *s, uint32_t n, uint32_t i, uint32_t j) {
+	if (j >= n || s[j] != '.' || (i && s[i - 1] == '.')) return j;
+	if (j + 1 >= n || !is_alnum(s[j + 1])) return j;
+	if (kw_find(s + i, (int)(j - i)) && !is_alpha(s[j + 1])) return j;      /* PRINT.5 */
+	char b[42]; int m = 0; for (uint32_t q = i; q < j && m < 41; q++) b[m++] = s[q]; b[m] = 0;
+	int32_t id = name_find(b, 0); for (int32_t q = 0; id >= 0 && q < nrecs; q++) if (recs[q] == id) return j;
+	while (j + 1 < n && s[j] == '.' && is_alnum(s[j + 1])) { j++; while (j < n && is_alnum(s[j])) j++; }
+	return j;
+}
+
 static int32_t lex_line;
 static void lex(const char *s, uint32_t n) {
 	uint32_t i = 0; int line = 1, at_start = 1;
+	find_records(s, n);
 	while (i <= n) {
 		if (i == n) { emit(TK_EOL, line); break; }
 		char c = s[i];
@@ -160,6 +202,7 @@ static void lex(const char *s, uint32_t n) {
 			}
 			if (is_alpha(c)) {          /* "name:" alone is a label */
 				uint32_t j = i; while (j < n && is_alnum(s[j])) j++;
+				j = pointed(s, n, i, j);
 				uint32_t k = j; while (k < n && (s[k] == ' ' || s[k] == '\t')) k++;
 				if (k < n && s[k] == ':' && !kw_find(s + i, (int)(j - i))) {
 					char b[42]; int m = 0; for (uint32_t q = i; q < j && m < 41; q++) b[m++] = s[q]; b[m] = 0;
@@ -168,6 +211,10 @@ static void lex(const char *s, uint32_t n) {
 			}
 		}
 		if (c == '\'') { while (i < n && s[i] != '\n') i++; continue; }
+		if (c == '_') {                      /* "_" at the end: the statement goes on in the next line (2026-12-20) */
+			uint32_t j = i + 1; while (j < n && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r')) j++;
+			if (j < n && s[j] == '\n') { line++; i = j + 1; continue; }
+		}
 		if (c == '"') {
 			uint32_t j = i + 1; while (j < n && s[j] != '"' && s[j] != '\n') j++;
 			Tok *t = emit(TK_STR, line); t->v = add_str(&strs, &nstrs, &cstrs, qs_new(s + i + 1, (int32_t)(j - i - 1)));
@@ -193,10 +240,11 @@ static void lex(const char *s, uint32_t n) {
 		}
 		if (is_alpha(c)) {
 			uint32_t j = i; while (j < n && is_alnum(s[j])) j++;
+			uint32_t j0 = j; j = pointed(s, n, i, j);
 			int len = (int)(j - i), k = 0;
 			if (j < n && s[j] == '$') k = kw_find(s + i, len + 1);
 			if (k) j++;
-			else k = kw_find(s + i, len);
+			else if (j == j0 && !(j < n && s[j] == '$')) k = kw_find(s + i, len);   /* line$, name$: variables (2026-12-20) */
 			if (k == K_REM) { while (i < n && s[i] != '\n') i++; continue; }
 			if (k == K_DATA) {
 				Tok *t = emit(K_DATA, line); t->v = ndata; i = j;
@@ -253,6 +301,12 @@ static void resolve_names(void) {
 			for (int32_t k = i - 1; k >= 0 && T[k].k != TK_EOL && T[k].k != ':'; k--) if (T[k].k == K_CONST) { keep[T[i].b] = 1; break; }
 		}
 	}
+	/* "rol(a, 1)" is the FUNCTION rol& (2026-12-20: it was taken for an array), unless there is an array rol() */
+	int32_t inb = -1; int intp = 0;       /* inside FUNCTION f$, "f = ..." is f$ */
+	uint8_t *fnt = qalloc((uint64_t)nnames + 1);
+	for (int32_t i = 0; i + 1 < nt; i++) if (T[i].k == K_FUNCTION && T[i + 1].k == TK_ID && T[i + 1].t) fnt[T[i + 1].b] = T[i + 1].t;
+	for (int32_t i = 0; i < nt; i++) if (T[i].k == K_DIM || T[i].k == K_REDIM || T[i].k == K_SHARED || T[i].k == K_COMMON || T[i].k == K_STATIC)
+		for (; T[i].k != TK_EOL; i++) if (T[i].k == TK_ID && T[i].f) fnt[T[i].b] = 0;
 	for (int i = 0; i < 26; i++) deftype[i] = T_SNG;
 	for (int32_t i = 0; i < nt; i++) {
 		Tok *t = &T[i];
@@ -266,14 +320,16 @@ static void resolve_names(void) {
 			}
 			continue;
 		}
+		if (t->k == K_FUNCTION && (i == 0 || T[i - 1].k == TK_EOL) && T[i + 1].k == TK_ID && T[i + 1].t) { inb = T[i + 1].b; intp = T[i + 1].t; }
+		if (t->k == K_FUNCTION && i && T[i - 1].k == K_END) inb = -1;
 		if (t->k != TK_ID || t->t) continue;
 		if (i && T[i - 1].k == '.') continue;
 		if (i && (T[i - 1].k == K_GOTO || T[i - 1].k == K_GOSUB || T[i - 1].k == K_RESTORE || T[i - 1].k == K_RESUME)) continue;
 		if (keep[t->b]) continue;
 		char nm[42]; mcpy(nm, names[t->b].s, 42);     /* intern may move names */
 		int c = up(nm[0]) - 'A';
-		t->t = deftype[c >= 0 && c < 26 ? c : 18];
+		t->t = t->b == inb ? intp : t->f && fnt[t->b] ? fnt[t->b] : deftype[c >= 0 && c < 26 ? c : 18];
 		t->v = intern(nm, t->t);
 	}
-	qfree(keep);
+	qfree(keep); qfree(fnt);
 }

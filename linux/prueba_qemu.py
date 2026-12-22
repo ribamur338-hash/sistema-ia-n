@@ -14,7 +14,7 @@ W = H / 'prueba'; W.mkdir(exist_ok=True)
 args = sys.argv[1:]; tras = 20
 if '--tras' in args: i = args.index('--tras'); tras = int(args[i + 1]); del args[i:i + 2]
 secs = 25; foto = None; mon = []; audio = []
-if '--audio' in args: i = args.index('--audio'); audio = ['-audiodev', f'wav,id=a0,path={args[i + 1]}', '-device', 'intel-hda', '-device', 'hda-duplex,audiodev=a0']; del args[i:i + 2]
+if '--audio' in args: i = args.index('--audio'); audio = ['-audiodev', 'dsound,id=a0' if args[i + 1] == 'dsound' else f'wav,id=a0,path={args[i + 1]}', '-device', 'intel-hda', '-device', 'hda-duplex,audiodev=a0']; del args[i:i + 2]
 if '--mon' in args: i = args.index('--mon'); mon = args[i + 1].split(';'); del args[i:i + 2]
 if '--foto' in args: i = args.index('--foto'); foto = args[i + 1]; del args[i:i + 2]
 if '--s' in args: i = args.index('--s'); secs = int(args[i + 1]); del args[i:i + 2]
@@ -44,7 +44,9 @@ time.sleep(secs)
 if mon:
     import socket
     with socket.create_connection(('127.0.0.1', 55556)) as s:
-        for c in mon: s.sendall((c + '\n').encode()); time.sleep(0.4)
+        for c in mon:
+            if c.startswith("sleep "): time.sleep(float(c[6:])); continue
+            s.sendall((c + "\n").encode()); time.sleep(0.4)
     time.sleep(tras)
 if foto:
     import socket

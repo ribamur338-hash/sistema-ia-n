@@ -53,6 +53,7 @@ static void unlock(u64 f) { __asm__ volatile("pushq %0;popfq" :: "r"(f) : "memor
 #define TCPX_TRIES 10u
 #define TCPX_RWIN (44u * TCPX_MSS)   /* 2026-12-15: 64 KiB (was 11 KiB: over Wi-Fi, 30 ms each way, at most ~390 KB/s per connection) */
 #define TCPX_WS 4u
+#define TCPX_OOO 16u
 enum {X_IDLE, X_ARP, X_SYN, X_EST, X_CLOSING, X_CLOSED, X_FAIL, X_SYNR};   /* X_SYNR: came in, SYN+ACK sent */
 enum {XE_NONE = 0, XE_CARD = 2, XE_REFUSED = 3, XE_RESET = 4, XE_SYN = 5, XE_LOST = 6, XE_ARP = 7};
 struct Tcpx {
@@ -62,6 +63,7 @@ struct Tcpx {
 	u32 ip, hop, port, lport, iss, irs, state, error, tries, rto, peer_ws, ws_on, mss, wnd, dupacks;
 	u32 fin_req, fin_out, fin_sent, fin_acked, fin_got, need_ack, probe, inq;   /* inq: came in, not taken yet */
 	u16 ipid; u8 mac[6];
+	u32 nooo, fin_on; u64 fin_at; struct { u64 a, b; } ooo[TCPX_OOO];   /* pieces that came ahead of a lost one, already in their place in rxr */
 };
 static struct Tcpx S[RED_SOCKETS];
 static struct Tcpx *TCPX;
@@ -98,6 +100,23 @@ static void tcpx_ack(void) { tcpx_seg(TX_ACK, tcpx_sndseq(), 0, 0); }
 static void tcpx_options(const u8 *t, u32 hl, u32 *mss, u32 *ws) {
 	for (u32 i = 20; i < hl;) { u8 k = t[i]; if (!k) break; if (k == 1) { i++; continue; } if (i + 1 >= hl || t[i + 1] < 2 || i + t[i + 1] > hl) break;
 		if (k == 2 && t[i + 1] == 4) *mss = be16(t + i + 2); if (k == 3 && t[i + 1] == 3) *ws = t[i + 2] + 1u; i += t[i + 1]; }
+}
+/* 2026-12-20: what comes after a lost segment is kept (it was thrown away: 6 losses made the server send 147 segments
+ * again), and each one is answered at once, so that the server sees the loss (3 equal ACKs) instead of waiting
+ * for its timer. A piece [a, b) joins those it touches; with no room in the list it is dropped, as before. */
+static void tcpx_ahead(u64 a, u64 b) {
+	struct Tcpx *c = TCPX; u32 k = 0;
+	for (u32 i = 0; i < c->nooo; i++) {
+		if (c->ooo[i].a <= b && a <= c->ooo[i].b) { if (c->ooo[i].a < a) a = c->ooo[i].a; if (c->ooo[i].b > b) b = c->ooo[i].b; }
+		else c->ooo[k++] = c->ooo[i];
+	}
+	if (k < TCPX_OOO) { c->ooo[k].a = a; c->ooo[k].b = b; k++; } else c->dropped++;
+	c->nooo = k;
+}
+/* The pieces that follow on from what has just come in order. */
+static void tcpx_join(void) {
+	struct Tcpx *c = TCPX;
+	for (u32 i = 0; i < c->nooo;) if (c->ooo[i].a <= c->rcv) { if (c->ooo[i].b > c->rcv) c->rcv = c->ooo[i].b; c->ooo[i] = c->ooo[--c->nooo]; i = 0; } else i++;
 }
 static void tcpx_in(const u8 *t, u32 n) {
 	struct Tcpx *c = TCPX; u32 hl = (u32)(t[12] >> 4) * 4;
@@ -136,16 +155,22 @@ static void tcpx_in(const u8 *t, u32 n) {
 		}
 	}
 	if (size) {
-		if (off > 0) { c->dropped++; c->need_ack = 1; }
+		if (off > 0) {
+			u64 at = c->rcv + (u64)off;
+			if (at + size > c->cons + RX_BYTES) c->dropped++;
+			else { for (u32 i = 0; i < size; i++) TCPX_RX[(at + i) & (RX_BYTES - 1)] = t[hl + i]; tcpx_ahead(at, at + size); }
+			tcpx_ack();
+		}
 		else {
 			u32 skip = (u32)-off;
 			if (skip >= size) c->need_ack = 1;
 			else { u64 room = c->cons + RX_BYTES - c->rcv; u32 k = size - skip; if (k > room) { k = (u32)room; c->dropped++; }
 				for (u32 i = 0; i < k; i++) TCPX_RX[(c->rcv + i) & (RX_BYTES - 1)] = t[hl + skip + i];
-				c->rcv += k; c->need_ack = 1; }
+				c->rcv += k; c->need_ack = 1; if (c->nooo) { tcpx_join(); tcpx_ack(); } }
 		}
 	}
-	if ((fl & TX_FIN) && !c->fin_got && seq + size == c->irs + 1 + (u32)c->rcv) { c->fin_got = 1; c->need_ack = 1; }
+	if ((fl & TX_FIN) && !c->fin_got && seq + size - (c->irs + 1 + (u32)c->rcv) <= RX_BYTES) { c->fin_on = 1; c->fin_at = (u64)(seq + size - (c->irs + 1)); }
+	if (c->fin_on && !c->fin_got && (u32)c->rcv == (u32)c->fin_at) { c->fin_got = 1; c->need_ack = 1; }
 }
 static void tcpx_pump(void) {
 	struct Tcpx *c = TCPX; u64 right = c->una + c->wnd;
@@ -375,12 +400,16 @@ static int dhcp_ask(void) {
 	R.ip = dhcp_ip; R.mask = dhcp_mask; R.gateway = dhcp_gw; R.dns = dhcp_dns; unlock(f);
 	dhcp_ok = 1; return 1;
 }
+static int in_pack(const char *name);
+/* The clock from the Internet (2026-12-22), once: PONHORA.MOD, only in the image for other PCs. */
+static void hora_task(void *arg) { (void)arg; K->run("ponhora", "auto"); }
 /* Asks when the link comes up or the card changes (cable, Wi-Fi), and again at half the time given. */
 static void dhcp_task(void *arg) {
-	(void)arg; struct Tarjeta *last = 0; u32 wait = 1000;
+	(void)arg; struct Tarjeta *last = 0; u32 wait = 1000, clock_set = !in_pack("PONHORA.MOD");
 	for (;;) {
 		while (!(T && T->state == 2 && T->link)) { last = 0; K->dormir(200); }
 		if (!dhcp_ask()) { K->dormir(wait); if (wait < 16000) wait *= 2; continue; }
+		if (!clock_set) { clock_set = 1; K->tarea(hora_task, 0, 16); }
 		last = T; wait = 1000; u64 t = K->ticks(), half = dhcp_secs > 0x100000 ? 0x20000000ull : dhcp_secs < 120 ? 60000 : dhcp_secs * 500ull;
 		while (K->ticks() - t < half && T == last && T->state == 2 && T->link) K->dormir(500);
 	}
@@ -393,12 +422,12 @@ static int in_pack(const char *name) {
 static void red_tick(void) { pick_card(); u64 now = clock10(); for (u32 i = 0; i < RED_SOCKETS; i++) if (S[i].state != X_IDLE) step(&S[i], now); }
 
 /* ---------------- The service (the caller's side; interrupts on) ---------------- */
-static int wait_ms(u64 ms, volatile u32 *done) { u64 t = K->ticks(); while (!*done && K->ticks() - t < ms) __asm__ volatile("hlt"); return *done != 0; }
+static int wait_ms(u64 ms, volatile u32 *done) { u64 t = K->ticks(); while (!*done && K->ticks() - t < ms) K->dormir(1); return *done != 0; }
 static int arp_wait(u32 ip, u8 *mac) {
 	for (u32 tries = 0; tries < 3; tries++) {
 		if (arp_find(ip, mac)) return 1;
 		u64 f = lock(); arp_ask(ip); arp_frame(dns_buf, 1, mac, ip); unlock(f); T->enviar(dns_buf, 60);
-		u64 t = K->ticks(); while (K->ticks() - t < 1000) { if (arp_find(ip, mac)) return 1; __asm__ volatile("hlt"); }
+		u64 t = K->ticks(); while (K->ticks() - t < 1000) { if (arp_find(ip, mac)) return 1; K->dormir(1); }
 	}
 	return 0;
 }
@@ -428,7 +457,7 @@ static void wait_wifi(void) {
 	struct Tarjeta *w = (struct Tarjeta *)K->find("wifi.tarjeta");
 	if (!w || w->magic != TARJETA_MAGIC || T == w || (T && T->state == 2 && T->link)) return;
 	u64 t = K->ticks();
-	while (w->state != 2 && w->state != 4 && K->ticks() - t < 20000) __asm__ volatile("hlt");
+	while (w->state != 2 && w->state != 4 && K->ticks() - t < 20000) K->dormir(1);
 	u64 f = lock(); pick_card(); unlock(f);
 }
 static u32 s_resolver(const char *name) {
@@ -481,7 +510,7 @@ static int s_conectar(const char *host, u32 port) {
 	c->last_rx = clock10(); c->hop = hop_for(ip); c->state = X_ARP; c->tries = 0; c->timer = 0;
 	unlock(f);
 	u64 t = K->ticks();
-	while (c->state == X_ARP || c->state == X_SYN) { if (K->ticks() - t > 15000) { f = lock(); c->state = X_IDLE; unlock(f); err("Sin respuesta del servidor"); return -1; } __asm__ volatile("hlt"); }
+	while (c->state == X_ARP || c->state == X_SYN) { if (K->ticks() - t > 15000) { f = lock(); c->state = X_IDLE; unlock(f); err("Sin respuesta del servidor"); return -1; } K->dormir(1); }
 	if (c->state != X_EST) {
 		u32 e = c->error; f = lock(); c->state = X_IDLE; unlock(f);
 		if (e == XE_ARP && !attempt && card_repair(rx0)) continue;
@@ -537,7 +566,7 @@ static void s_cerrar(int s) {
 	if (s < 0 || s >= RED_SOCKETS) return;
 	struct Tcpx *c = &S[s];
 	u64 f = lock(); if (c->state == X_EST) { c->fin_req = 1; c->state = X_CLOSING; } unlock(f);
-	u64 t = K->ticks(); while (c->state == X_CLOSING && K->ticks() - t < 2000) __asm__ volatile("hlt");
+	u64 t = K->ticks(); while (c->state == X_CLOSING && K->ticks() - t < 2000) K->dormir(1);
 	f = lock();
 	TCPX = c;
 	if (c->irs && c->state != X_CLOSED && c->state != X_IDLE && !(c->state == X_FAIL && (c->error == XE_RESET || c->error == XE_REFUSED))) tcpx_seg(TX_RST | TX_ACK, tcpx_sndseq(), 0, 0);
@@ -574,7 +603,7 @@ static void prueba(struct Red *r, const char *a) {
 		if (got > 0) {
 			for (int i = 0; i < got && shown < 300; i++, shown++) { u8 c = buf[i]; if (c == '\r') continue; K->putc(c >= 32 || c == '\n' ? c : '.'); }
 			total += (u64)got; t = K->ticks();
-		} else { if (K->ticks() - t > 10000) { K->print("\n(se acabo el tiempo)"); break; } __asm__ volatile("hlt"); }
+		} else { if (K->ticks() - t > 10000) { K->print("\n(se acabo el tiempo)"); break; } K->dormir(1); }
 	}
 	r->cerrar(s);
 	K->print("\n  recibidos "); K->print_dec(total); K->print(" bytes en "); K->print_dec(K->ticks() - t0); K->print(" ms\n");
@@ -589,6 +618,8 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	/* The Wi-Fi starts first (it returns at once and connects in its own task, to the network saved by
 	 * "wifi conectar"); without the adapter it just returns. */
 	if (!k->find("wifi.tarjeta")) k->run("wifi", "auto");
+	/* No USB adapter: the laptop's own Wi-Fi (2026-12-22), only in the image for other PCs. */
+	if (in_pack("WIFI2.MOD")) k->run("wifi2", "auto");   /* with the USB adapter there it goes, unless on trial */
 	T = (struct Tarjeta *)k->find("tarjeta");
 	if (!T) { k->run("tarjeta", ""); T = (struct Tarjeta *)k->find("tarjeta"); }
 	if (T && T->magic != TARJETA_MAGIC) T = 0;

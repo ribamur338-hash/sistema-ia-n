@@ -11,10 +11,13 @@
  * pack), pack (LBA 0x9000), data partition (entry 2, type 0xDB, LBA 65536). The first part comes from the pack entry
  * INSTALAR.DAT, the pack from memory. The MBR goes first as zeros and last as it must be: a power cut in between
  * leaves a disk that does not start, never one that starts half done.
- * A disk with a service key in sector 65535 is looked after from another PC by parts: it is refused. */
+ * A disk with a service key in sector 65535 is looked after from another PC by parts: it is refused, unless the USB
+ * stick carries that same key (2026-12-22, the laptop: SystemAI_PORTATIL.img, made by portatil.py). A key on the stick
+ * goes to the disk; it is only read from the stick, never from the pack, so it does not travel in an update. */
 #include "../../include/kapi.h"
 #include "../../include/disco.h"
 #include "../../include/pci.h"
+#include "../../include/usbdisco.h"
 __attribute__((used)) const char mod_ayuda[] = "Instalar Sistema IA \245 en un disco de este PC: instalar | instalar N";
 void *memset(void *d, int c, unsigned long n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
 void *memcpy(void *d, const void *s, unsigned long n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
@@ -29,6 +32,15 @@ static void zero(void *p, u64 n) { u8 *d = p; while (n--) *d++ = 0; }
 struct Unit { u32 nvme, bdf, at; u64 sectors; char model[41]; };
 static struct Unit U[16]; static u32 units;
 static struct Disco *D; static int taken;
+#define KEY_MAGIC 0x59454b4941535953ull /* "SYSAIKEY" */
+static u8 UKEY[512]; static int has_key;
+static void key_usb(void) {
+	has_key = 0; struct UsbDisco *d = (struct UsbDisco *)K->find("usb.disco");
+	if (!d || d->magic != USBDISCO_MAGIC || !d->conectadas || !d->abrir() || d->sectores <= KEY_LBA) return;
+	if (!d->leer(0, UKEY, 1) || *(u32 *)(UKEY + 0x1B8) != 0x324e4153u /* "SAN2": this system's stick */) return;
+	if (d->leer(KEY_LBA, UKEY, 1) && *(u64 *)UKEY == KEY_MAGIC) has_key = 1;
+}
+static int key_same(const u8 *p) { u8 x = 0; for (u32 i = 0; i < 40; i++) x |= p[i] ^ UKEY[i]; return has_key && !x; }
 
 static void s_(const char *s) { K->print(s); }
 static int start(struct Unit *u) {
@@ -80,7 +92,7 @@ static u32 look(struct Unit *u, u32 *parts, u32 *win) {
 	*parts = *win = 0;
 	if (!u->sectors || !start(u) || !rw(u, BUF, 0, 64, 0)) return BAD;
 	int sig = BUF[510] == 0x55 && BUF[511] == 0xAA;
-	if (sig && BUF[0x1D2] == 0xDB && *(u32 *)(BUF + 0x1D6) == DATA_LBA) { if (!rw(u, BUF, KEY_LBA, 1, 0)) return BAD; return *(u64 *)BUF == 0x59454b4941535953ull ? KEYED : OURS; }
+	if (sig && BUF[0x1D2] == 0xDB && *(u32 *)(BUF + 0x1D6) == DATA_LBA) { if (!rw(u, BUF, KEY_LBA, 1, 0)) return BAD; return *(u64 *)BUF == KEY_MAGIC && !key_same(BUF) ? KEYED : OURS; }
 	if (*(u64 *)(BUF + 512) == 0x5452415020494645ull) {
 		for (u32 i = 0; i < 128 && 1024 + i * 128 < 64 * 512; i++) { u32 t = *(u32 *)(BUF + 1024 + i * 128); if (t) (*parts)++; if (t == 0xe3c9e316u) *win = 1; }
 		return GPT;
@@ -144,14 +156,16 @@ static int install(struct Unit *u, int keep) {
 	u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); *(u32 *)(head + 0x1B8) = lo ^ hi ^ 0x5a17c3e1u;
 	const char *what = "el arranque"; int ok = 0;
 	s_("Escribiendo "); s_(what);
-	if (!put(u, 0, 0, 0, 1) || !put(u, 1, head + 512, (end - 1) * 512ull, end - 1)) goto out;
+	if (!put(u, 0, 0, 0, 1) || !put(u, 1, head + 512, (end - 1) * 512ull, PACK_LBA - 1)) goto out;
 	what = "el sistema"; s_(", "); s_(what);
-	if (!put(u, PACK_LBA, pack, total, (total + 511) / 512)) goto out;
+	/* To the key's sector, with zeros after the pack: an update by parts must find there what it expects (2026-12-22). */
+	if (!put(u, PACK_LBA, pack, total, KEY_LBA - PACK_LBA)) goto out;
 	if (!keep) {
 		what = "el disco de datos"; s_(", "); s_(what);
 		if (!put(u, KEY_LBA, 0, 0, 1) || !put(u, DATA_LBA, 0, 0, 2048) || !put(u, u->sectors - 33, 0, 0, 33)) goto out;
 		u64 sup[3] = {0x31304446494153ull, u->sectors, 1}; if (!put(u, DATA_LBA, (u8 *)sup, sizeof sup, 1)) goto out;
 	}
+	if (has_key) { what = "la clave de servicio"; s_(", "); s_(what); if (!put(u, KEY_LBA, UKEY, 512, 1)) goto out; }
 	what = "la tabla de particiones";
 	if (!flush(u) || !put(u, 0, head, 512, 1) || !flush(u)) goto out;
 	ok = 1;
@@ -166,7 +180,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (!CMD) { CMD = k->alloc(1); BUF = k->alloc(CHUNK * 512 * 2 / 4096); }
 	if (!CMD || !BUF || (u64)CMD >= 0x100000000ull || (u64)BUF + CHUNK * 1024 > 0x100000000ull) { s_("Sin memoria\n"); return 1; }
 	u32 want = 0; while (*args == ' ') args++; while (*args >= '0' && *args <= '9') want = want * 10 + (u32)(*args++ - '0');
-	u64 res = 1; take(); scan();
+	u64 res = 1; key_usb(); take(); scan();
 	if (!units) { s_(pci_clase(0x010400, 0xffff00, 0) < PCI_END ? "No se ve ning\243n disco: el PC los tiene en modo RAID. Pon AHCI en la BIOS.\n" : "No se ve ning\243n disco SATA ni NVMe en este PC.\n"); goto end; }
 	if (!want || want > units) {
 		s_("Discos de este PC:\n"); for (u32 i = 0; i < units; i++) show(i);
@@ -178,12 +192,12 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (u->sectors < 2097152) { s_("El disco es demasiado peque\244o: hace falta 1 GB.\n"); goto end; }
 	if (w == OURS) {
 		give(); s_("Escribe ACTUALIZAR y pulsa Intro para poner esta versi\242n y conservar tus archivos: ");
-		if (!typed("ACTUALIZAR")) { s_("No se ha cambiado nada.\n"); return 1; }
+		if (!typed("ACTUALIZAR")) { zero(UKEY, 512); zero(BUF, CHUNK * 1024); s_("No se ha cambiado nada.\n"); return 1; }
 	} else {
 		give(); s_("\nSE BORRA TODO LO QUE HAY EN ESE DISCO, y no se puede recuperar.\nEscribe BORRAR y pulsa Intro para instalar, o Esc para dejarlo: ");
-		if (!typed("BORRAR")) { s_("No se ha cambiado nada.\n"); return 1; }
+		if (!typed("BORRAR")) { zero(UKEY, 512); zero(BUF, CHUNK * 1024); s_("No se ha cambiado nada.\n"); return 1; }
 	}
 	take(); if (start(u)) res = !install(u, w == OURS); else s_("El disco no contesta: no se ha cambiado nada\n");
 end:
-	give(); k->free(CMD, 1); k->free(BUF, CHUNK * 512 * 2 / 4096); CMD = BUF = 0; return res;
+	give(); zero(UKEY, 512); has_key = 0; zero(BUF, CHUNK * 1024); k->free(CMD, 1); k->free(BUF, CHUNK * 512 * 2 / 4096); CMD = BUF = 0; return res;
 }

@@ -78,7 +78,8 @@ static void ed_capitals(int32_t y) {
 		if (is_alpha(c)) {
 			int j = i; while (j < n && is_alnum(s[j])) j++;
 			int k = kw_find(s + i, j - i), w = j - i;
-			if (!k && j < n && s[j] == '$') { k = kw_find(s + i, j - i + 1); if (k) w++; }
+			if (j < n && s[j] == '$') { k = kw_find(s + i, j - i + 1); if (k) w++; }       /* name$, line$ are variables */
+			else if (j + 1 < n && s[j] == '.' && is_alpha(s[j + 1])) k = 0;                  /* next.room */
 			if (k && (i == 0 || s[i - 1] != '.')) {
 				for (int m = i; m < i + w; m++) s[m] = (char)up(s[m]);
 				if (k == K_REM) break;

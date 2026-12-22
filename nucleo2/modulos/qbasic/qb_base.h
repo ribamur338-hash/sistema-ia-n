@@ -126,9 +126,10 @@ static void mem_all_free(void) {
 
 /* ---- Strings: counted, owned by whoever holds them ---- */
 typedef struct QS { int32_t len; char d[]; } QS;
+#define QS_MAX 0x7f000000            /* 2026-12-20: were 32767; now what the memory gives */
 static QS *qs_new(const char *s, int32_t n) {
 	if (n < 0) n = 0;
-	if (n > 32767) qerr(E_STRSPACE);
+	if (n > QS_MAX) qerr(E_STRSPACE);
 	QS *r = qalloc(sizeof(QS) + (uint64_t)n + 1);
 	r->len = n; if (s) mcpy(r->d, s, (uint64_t)n);
 	r->d[n] = 0; return r;

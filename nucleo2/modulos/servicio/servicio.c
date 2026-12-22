@@ -142,6 +142,21 @@ static void show_info(void) {
 	for (u32 i = 0; i < count && i < 64; i++) { char n[13]; for (u32 k = 0; k < 12; k++) n[k] = (char)p[64 + i * 20 + k]; n[12] = 0; put(' '); text(n); put('='); num(*(const u32 *)(p + 64 + i * 20 + 16)); }
 	text("\nReloj: "); num(K->ticks() / 1000); text(" s\n");
 }
+/* How a file coming from the Lenovo goes (2026-12-21, user: neither machine showed a load's progress): on the
+ * bottom bar every 2 s and in the log every tenth; never in the order's reply. */
+static u64 up_t0, up_shown; static u32 up_tenth;
+static void bar(const char *s) { void (*f)(const char *) = (void (*)(const char *))K->find("interfaz.estado"); if (f) f(s); }
+static u32 put_s(char *o, u32 k, const char *s) { while (*s && k < 190) o[k++] = *s++; return k; }
+static u32 put_n(char *o, u32 k, u64 v) { char b[24]; u32 n = 0; do b[n++] = (char)('0' + v % 10); while (v /= 10); while (n && k < 190) o[k++] = b[--n]; return k; }
+static void up_note(const char *state) {
+	char m[200]; u32 k = put_s(m, 0, "Servicio: recibiendo "); k = put_s(m, k, X.up_name); k = put_s(m, k, " ");
+	k = put_n(m, k, X.up_done >> 20); k = put_s(m, k, " de "); k = put_n(m, k, X.up_bytes >> 20); k = put_s(m, k, " MiB (");
+	k = put_n(m, k, X.up_bytes ? X.up_done * 100 / X.up_bytes : 0); k = put_s(m, k, " %)");
+	u64 ms = K->ticks() - up_t0; if (ms > 2000 && X.up_done) { u64 left = (X.up_bytes - X.up_done) / (X.up_done * 1000 / ms + 1); k = put_s(m, k, ", quedan "); k = put_n(m, k, left / 60); k = put_s(m, k, " min"); }
+	if (state) { k = put_s(m, k, " "); k = put_s(m, k, state); } m[k] = 0; bar(m);
+	u32 tenth = X.up_bytes ? (u32)(X.up_done * 10 / X.up_bytes) : 0;
+	if (state || tenth != up_tenth) { up_tenth = tenth; X.capturing = 0; text(m); put('\n'); X.capturing = 1; }
+}
 static void order_put(const char *a) {
 	char name[96]; u32 n = token(&a, name, sizeof(name)); u64 bytes = decimal(&a);
 	if (!n || !bytes || *a) { text("ERROR: uso poner NOMBRE BYTES\n"); return; }
@@ -149,7 +164,7 @@ static void order_put(const char *a) {
 	 * here (user, 2026-12-08: "Service replaces only Idiomas", to update the texts of the screens). */
 	if (dir_find(name) != DISCO_NADA && !same(name, ESPERA) && !es_idioma(name)) { text("ERROR: ya existe\n"); return; }
 	u64 lba = D->reservar(bytes); if (!lba) { text("ERROR: disco lleno\n"); return; }
-	move(X.up_name, name, n + 1); X.up_lba = lba; X.up_bytes = bytes; X.up_done = 0; X.upload = 1; text("OK\n");
+	move(X.up_name, name, n + 1); X.up_lba = lba; X.up_bytes = bytes; X.up_done = 0; X.upload = 1; up_t0 = up_shown = K->ticks(); up_tenth = 0; up_note(0); text("OK\n");
 }
 static void order_chunk(u32 size) {
 	u32 n = size - CHUNK_HEAD; u8 *data = BUF + 8 + CHUNK_HEAD;
@@ -158,11 +173,12 @@ static void order_chunk(u32 size) {
 	/* The data sit 16 bytes into BUF: copied to the start of OUT's second half, sector aligned. */
 	u8 *al = OUT + OUT_MAX; move(al, data, sectors * 512ull);
 	if (!D->escribir_lba(X.up_lba + X.up_done / 512, al, sectors)) { X.upload = 0; text("ERROR: escritura\n"); return; }
-	X.up_done += n; text("OK\n");
+	X.up_done += n; if (K->ticks() - up_shown >= 2000) { up_shown = K->ticks(); up_note(0); } text("OK\n");
 }
 static void order_end(void) {
 	if (!X.upload || X.up_done != X.up_bytes) { X.upload = 0; text("ERROR: incompleto\n"); return; }
 	X.upload = 0;
+	up_note("terminado");
 	if (D->anotar(X.up_name, X.up_lba, X.up_bytes)) { text("OK guardado "); text(X.up_name); put('\n'); } else text("ERROR: directorio\n");
 }
 /* Returns 0 when the reply already went out as raw bytes. */
@@ -206,7 +222,7 @@ static void session(void) {
 	if (!rdrand((u64 *)X.nonce) || !rdrand((u64 *)(X.nonce + 8))) { text("Servicio: RDRAND no responde\n"); return; }
 	u8 hello[20] = {'S', 'A', 'I', '1'}; move(hello + 4, X.nonce, 16); if (!send_all(hello, 20)) return;
 	for (;;) {
-		u32 sz = 0; int got = frame_in(&sz); if (got == IN_STOP) X.stop = 1; if (got != IN_OK) return;
+		u32 sz = 0; int got = frame_in(&sz); if (got == IN_STOP) X.stop = 1; if (got != IN_OK) { if (X.upload) { X.upload = 0; up_note("CORTADO: se perdio la conexion"); } return; }
 		u32 seq = *(u32 *)(BUF + 4); u8 tag[32]; frame_tag("ORD", seq, BUF + 8, sz, tag);
 		if (!tag_same(tag, BUF + 8 + sz) || seq != X.seq + 1) { text("Servicio: orden sin firma valida, rechazada\n"); return; }
 		X.seq = seq; X.out = 0; X.capturing = 1; SV.ordenes++;

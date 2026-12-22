@@ -13,6 +13,9 @@
  *  - the mouse is published as "raton" (struct Raton, include/raton.h); clicks and moves go there;
  *  - reports are taken from the clock (timer_add, every 4 ms); a new connection is looked for by "usb.buscar",
  *    which the interface calls about once a second (enumerating waits, so it never runs in the interrupt).
+ *  - 2026-12-22 (the AMD laptop): every xHCI controller of the PC is driven, not only the first (HC[]; on the HP there is
+ *    one); if no USB keyboard is there at start, the laptop's own one (PS/2 controller) is switched on and read from
+ *    the clock; and with neither keyboard nor mouse the screen says why for half a minute.
  * Run once: "usb". It stays resident (keep). Messages on screen say what failed, with the old error codes. */
 #include "../../include/kapi.h"
 #include "../../include/pci.h"
@@ -29,7 +32,7 @@ static void zero(volatile void *p, u64 n) { volatile u8 *q = p; while (n--) *q++
 
 #define UH_MAX 6u
 struct UhTrb {u64 p; u32 s, c;};
-struct UhDev {u64 input, output, ring, control; u32 port, slot, speed, dci, protocol, iface, mps, interval, producer, cycle, ep0producer, ep0cycle, pending, bytes, error; u64 pending_pa, packets; u8 previous[8];
+struct UhDev {u64 input, output, ring, control; u32 hc, port, slot, speed, dci, protocol, iface, mps, interval, producer, cycle, ep0producer, ep0cycle, pending, bytes, error; u64 pending_pa, packets; u8 previous[8];
 	/* A memory stick (2026-11-19): bulk-only, its two bulk rings, a 64 KiB transfer buffer that never crosses
 	 * a 64 KiB line (one TRB each), and a page for the command and status blocks. */
 	u32 storage, in_dci, out_dci, in_ep, out_ep, in_prod, in_cyc, out_prod, out_cyc, tag, ready, in_mps, out_mps; u64 in_ring, out_ring, dma, dma_base, cmdbuf;
@@ -40,8 +43,8 @@ struct UhDev {u64 input, output, ring, control; u32 port, slot, speed, dci, prot
 	u32 v_out_dci[4], v_out_ep[4], v_out_mps[4], v_out_prod[4], v_out_cyc[4];
 	u64 v_in_ring, v_out_ring[4], v_rx_base, v_tx_base;};
 struct UhPort {u32 before, after, stage, error, slot, identity, attempts, connected;};
-struct Uh {u64 aperture, mmio, op, rt, db, dcbaa, command, event; u32 ready, error, bdf, original_command, ports, ctx, producer, cycle, consumer, event_cycle, devices, mouse, keyboard, busy; u64 packets; struct UhDev dev[UH_MAX]; u32 scratch_required, scratch_allocated; struct UhPort port[64]; u32 pci_id, route_state;
-	u32 last_s, wait_ms, rep_key, storages; u64 rep_at;};
+struct Uh {u64 aperture, mmio, op, rt, db, dcbaa, command, event; u32 ready, error, bdf, original_command, ports, ctx, producer, cycle, consumer, event_cycle, devices, mouse, keyboard, idx; u64 packets; struct UhDev dev[UH_MAX]; u32 scratch_required, scratch_allocated; struct UhPort port[64]; u32 pci_id, route_state;
+	u32 last_s, storages;};
 #include "../../include/usbdisco.h"
 static struct UsbDisco U;
 #include "../../include/usbvendor.h"
@@ -54,7 +57,15 @@ static u64 VTX0[USBVENDOR_TX_N];   /* the data TRB of a transfer that ends with 
 static volatile u32 vrx_head, vrx_next, vstarted, vhalt;
 
 static const struct Kapi *K;
-static volatile struct Uh *H;
+#define UC_MAX 8u
+static volatile struct Uh *HC, *H;   /* the controllers; H: the one the memory stick in use is on (ustick) */
+static u32 NC, REP_KEY, WAIT_MS;     /* controllers; the held key; a longer wait for the callers of uenter */
+static volatile u32 BUSY;            /* one caller at a time, over all the controllers */
+static u64 REP_AT;
+static volatile struct Uh *hof(volatile struct UhDev *d) { return &HC[d->hc]; }
+static u32 total_kb(void) { u32 n = 0; for (u32 i = 0; i < NC; i++) n += HC[i].keyboard; return n; }
+static u32 total_mouse(void) { u32 n = 0; for (u32 i = 0; i < NC; i++) n += HC[i].mouse; return n; }
+static u32 total_sticks(void) { u32 n = 0; for (u32 i = 0; i < NC; i++) n += HC[i].storages; return n; }
 static volatile struct Raton *M;
 static volatile struct Teclas *T, *S;   /* special keys; raw set-1 bytes as the old ring (head 0..63) */
 static u32 SW, SH;
@@ -175,8 +186,8 @@ static void ureport(volatile struct UhDev *d, const volatile u8 *b, u32 n) {
 		for (u32 i = 2; i < 8; i++) { u8 k = b[i], s = uscan(k); if (k && s && !uhas(old, k)) { if ((k >= 73 && k <= 82) || k == 70) ukey(0xe0); ukey(s); tspecial(k);
 			/* A USB keyboard does not repeat by itself: the last key pressed repeats from usb_tick while held
 			 * (2026-11-19: holding Backspace deleted one letter). Not Enter, Esc, Tab, Caps Lock or F1-F12. */
-			if (k != 40 && k != 41 && k != 43 && k != 57 && !(k >= 58 && k <= 69)) { H->rep_key = k; H->rep_at = K->ticks() + 500; } } }
-		if (H->rep_key && !uhas(b, (u8)H->rep_key)) H->rep_key = 0;
+			if (k != 40 && k != 41 && k != 43 && k != 57 && !(k >= 58 && k <= 69)) { REP_KEY = k; REP_AT = K->ticks() + 500; } } }
+		if (REP_KEY && !uhas(b, (u8)REP_KEY)) REP_KEY = 0;
 		for (u32 i = 0; i < 8; i++) d->previous[i] = b[i];
 		return;
 	}
@@ -227,9 +238,9 @@ static void ugone(volatile struct Uh *h, u32 port) {
 		if (d->port != port || d->error == 0x100) continue;
 		d->error = 0x100; d->pending = 0;
 		if (d->vendor) { V.presente = 0; vstarted = 0; }
-		else if (d->storage) { d->ready = 0; if (h->storages) h->storages--; U.conectadas = h->storages; }
-		else if (d->protocol == 2) { if (h->mouse) h->mouse--; if (!h->mouse) M->ready = 0; }
-		else { h->rep_key = 0; for (u32 k = 2; k < 8; k++) { u8 scan = uscan(d->previous[k]); if (scan) ukey(scan | 0x80); } if (d->previous[0] & 2) ukey(0xaa); if (d->previous[0] & 32) ukey(0xb6); if (h->keyboard) h->keyboard--; }
+		else if (d->storage) { d->ready = 0; if (h->storages) h->storages--; U.conectadas = total_sticks(); }
+		else if (d->protocol == 2) { if (h->mouse) h->mouse--; if (!total_mouse()) M->ready = 0; }
+		else { REP_KEY = 0; for (u32 k = 2; k < 8; k++) { u8 scan = uscan(d->previous[k]); if (scan) ukey(scan | 0x80); } if (d->previous[0] & 2) ukey(0xaa); if (d->previous[0] & 32) ukey(0xb6); if (h->keyboard) h->keyboard--; }
 	}
 }
 static void uasync(volatile struct Uh *h, const struct UhTrb *e) {
@@ -273,7 +284,7 @@ static void uasync(volatile struct Uh *h, const struct UhTrb *e) {
 }
 static int ucomplete(volatile struct Uh *h, u64 pointer, u32 type, u32 slot) {
 	u64 t = K->ticks();
-	while (K->ticks() - t < (h->wait_ms ? h->wait_ms : 1000)) {
+	while (K->ticks() - t < (WAIT_MS ? WAIT_MS : 1000)) {
 		struct UhTrb e;
 		if (!uevent(h, &e)) { __asm__ volatile("pause"); continue; }
 		u32 ty = (e.c >> 10) & 63;
@@ -344,7 +355,7 @@ static int ustorage_set(volatile struct Uh *h, volatile struct UhDev *d, const v
 	d->in_ep = in_ep; d->out_ep = out_ep; d->in_dci = (in_ep & 15) * 2 + 1; d->out_dci = (out_ep & 15) * 2;
 	d->in_mps = in_mps; d->out_mps = out_mps;
 	if (!ubulk_setup(h, d, 0)) return 0;
-	d->storage = 1; d->protocol = 0x50; h->devices++; h->storages++; U.conectadas = h->storages;
+	d->storage = 1; d->protocol = 0x50; h->devices++; h->storages++; U.conectadas = total_sticks();
 	return 1;
 }
 /* A stick that fails never stops the controller: its error is put in the range uenumerate only reports (a timeout
@@ -361,8 +372,9 @@ static int ustorage(volatile struct Uh *h, volatile struct UhDev *d, const volat
 /* A vendor-class interface (class, subclass and protocol 0xff) with one bulk IN and 1 to 4 bulk OUT endpoints: the
  * Wi-Fi adapter (2026-11-23). Only one at a time. Its rings and buffers are set up here; receiving starts with
  * usb.vendor->arrancar, when the module that drives it has the device ready. */
+static volatile struct UhDev *uvdev(void);
 static int uvendor_set(volatile struct Uh *h, volatile struct UhDev *d, const volatile u8 *buf, u32 total, u32 configuration) {
-	for (u32 i = 0; i < h->devices; i++) if (h->dev[i].vendor && h->dev[i].error != 0x100) return 0;
+	if (uvdev()) return 0;
 	u32 inside = 0, done = 0, in_ep = 0, in_mps = 0, nout = 0, out_ep[4], out_mps[4];
 	for (u32 at = 0; at + 2 <= total;) {
 		u32 n = buf[at], type = buf[at + 1];
@@ -439,7 +451,7 @@ static int udevice(volatile struct Uh *h, u32 port) {
 	diag->stage = 3; udelay(10); ps = ur(reg);
 	u32 speed = (ps >> 10) & 15;
 	if (speed < 1 || speed > 4) return 0;   /* 4: USB 3 (SuperSpeed), memory sticks */
-	volatile struct UhDev *d = &h->dev[h->devices]; zero(d, sizeof(*d)); d->port = port; d->speed = speed;
+	volatile struct UhDev *d = &h->dev[h->devices]; zero(d, sizeof(*d)); d->hc = h->idx; d->port = port; d->speed = speed;
 	diag->stage = 4; d->input = upage(); d->output = upage(); d->control = upage(); d->ring = upage();
 	if (!d->input || !d->output || !d->control || !d->ring) return 0;
 	diag->stage = 5; int slot = ucommand(h, 0, 9, 0);
@@ -565,12 +577,19 @@ static u64 bar_size(u32 bdf, u32 lo, u32 hi64) {
 	upci_write(bdf, 4, cmd);
 	return m ? (u64)(~m + 1u) : 0;
 }
-static int uinitialize(volatile struct Uh *h) {
-	u32 bdf = 0xffffffff;
-	for (u32 i = 0; i < 256; i++) { u32 id = upci(i, 0); if ((id & 65535) == 65535) continue; if ((upci(i, 8) >> 8) == 0x0c0330) { bdf = i; break; } }
-	if (bdf == 0xffffffff) { u32 b = pci_clase(0x0c0330, 0xffffff, 0); if (b < PCI_END) bdf = b; }   /* 2026-12-18: behind a bridge (AMD) */
-	if (bdf == 0xffffffff) { h->error = 1; return 0; }
-	h->bdf = bdf; h->pci_id = upci(bdf, 0);
+/* Awake (D0) and answering at its addresses, as the firmware leaves the ones it used; on those nothing is written. */
+static void uwake(u32 bdf) {
+	u32 bar0 = upci(bdf, 16), bar1 = upci(bdf, 20), cmd = upci(bdf, 4);
+	if (cmd & (1u << 20)) for (u32 c = upci(bdf, 0x34) & 252, i = 0; c && i < 48; c = (upci(bdf, c) >> 8) & 252, i++) {
+		if ((upci(bdf, c) & 255) != 1) continue;
+		u32 pm = upci(bdf, c + 4);
+		if (pm & 3) { upci_write(bdf, c + 4, pm & ~0x8003u); udelay(20); upci_write(bdf, 16, bar0); upci_write(bdf, 20, bar1); upci_write(bdf, 4, cmd & 0xffff); }
+		break;
+	}
+	cmd = upci(bdf, 4); if (!(cmd & 2)) upci_write(bdf, 4, (cmd & 0xffff) | 2);
+}
+static int uinitialize(volatile struct Uh *h, u32 bdf) {
+	h->bdf = bdf; h->pci_id = upci(bdf, 0); uwake(bdf);
 	u32 lo = upci(bdf, 16);
 	if ((lo & 1) || ((lo & 6) != 0 && (lo & 6) != 4)) { h->error = 2; return 0; }
 	u64 bar = lo & ~15u;
@@ -636,22 +655,56 @@ static int uinitialize(volatile struct Uh *h) {
 	}
 	h->ready = 1; return 1;
 }
+/* The laptop's own keyboard (2026-12-22): the PS/2 controller, that UEFI leaves without interrupts and maybe off. Only
+ * when there is no USB keyboard at start, so nothing of it is touched on the HP. Read from the clock with its
+ * interrupt masked: some AMD laptops do not deliver it the classic way. PS2: 0 not used, 1 read, no answer, 2 answers. */
+static u32 PS2, PS2_E0, PS2_CFG, PS2_ACK;
+static u8 pin(u16 p) { u8 v; __asm__ volatile("inb %w1,%0" : "=a"(v) : "Nd"(p)); return v; }
+static void pout(u16 p, u8 v) { __asm__ volatile("outb %0,%w1" :: "a"(v), "Nd"(p)); }
+static int ps2_out(u16 p, u8 v) { u64 t = K->ticks(); while (pin(0x64) & 2) if (K->ticks() - t > 100) return 0; pout(p, v); return 1; }
+static int ps2_in(u32 ms) { u64 t = K->ticks(); do { u8 st = pin(0x64); if (st & 1) { u8 v = pin(0x60); if (!(st & 0x20)) return v; } } while (K->ticks() - t < ms); return -1; }
+static void ps2_flush(void) { for (u32 i = 0; i < 64 && (pin(0x64) & 1); i++) { pin(0x60); udelay(1); } }
+static void ps2_start(void) {
+	if (pin(0x64) == 0xff) return;   /* no such controller */
+	__asm__ volatile("cli"); pout(0x21, pin(0x21) | 2); __asm__ volatile("sti");
+	ps2_out(0x64, 0xad); ps2_out(0x64, 0xa7); ps2_flush();
+	ps2_out(0x64, 0x20); int c = ps2_in(200); PS2_CFG = c < 0 ? 0xfff : (u32)c;
+	/* No interrupts (read from the clock), the keyboard's line on, translated to set 1. */
+	ps2_out(0x64, 0x60); ps2_out(0x60, (u8)(((c < 0 ? 0 : c) & ~0x13) | 0x60));
+	ps2_out(0x64, 0xae); ps2_flush();
+	PS2_ACK = 0xfff; PS2 = 1;
+	for (u32 i = 0; i < 3 && PS2 == 1; i++) {   /* "send keys", up to three times */
+		ps2_out(0x60, 0xf4); int a; u32 n = 0;
+		while (n++ < 8 && (a = ps2_in(200)) >= 0) { PS2_ACK = (u32)a; if (a == 0xfa) { PS2 = 2; break; } }
+	}
+}
+static void ps2_key(u8 c) {
+	if (c == 0xfa || c == 0xfe || c == 0x00 || c == 0xff) return;
+	ukey(c);
+	if (c == 0xe0) { PS2_E0 = 1; return; }
+	u32 e = PS2_E0; PS2_E0 = 0;
+	if (c & 0x80) return;
+	if (e) tspecial(c == 0x4d ? 79 : c == 0x4b ? 80 : c == 0x50 ? 81 : c == 0x48 ? 82 : 0);
+	else tspecial(c >= 0x3b && c <= 0x44 ? (u8)(c - 0x3b + 58) : c == 0x57 ? 68 : c == 0x58 ? 69 : 0);
+}
 /* From the clock, every 4 ms: reports and disconnections only; never waits. Skipped while a command runs. */
+static volatile u32 PS2_READ;
 static void usb_tick(void) {
-	volatile struct Uh *h = H;
-	if (!h->ready || h->busy) return;
-	for (u32 i = 0; i < 32; i++) { struct UhTrb e; if (!uevent(h, &e)) break; uasync(h, &e); }
+	if (PS2_READ) for (u32 i = 0; i < 8; i++) { u8 st = pin(0x64); if (!(st & 1) || st == 0xff) break; u8 c = pin(0x60); if (!(st & 0x20)) ps2_key(c); }
+	if (BUSY) return;
+	for (u32 n = 0; n < NC; n++) {
+		volatile struct Uh *h = &HC[n];
+		if (!h->ready) continue;
+		for (u32 i = 0; i < 32; i++) { struct UhTrb e; if (!uevent(h, &e)) break; uasync(h, &e); }
+	}
 	/* The held key: after half a second, 30 times a second, as a PS/2 keyboard does by itself. */
-	if (h->rep_key) { u64 t = K->ticks(); if (t >= h->rep_at) { u8 k = (u8)h->rep_key, s = uscan(k); if ((k >= 73 && k <= 82) || k == 70) ukey(0xe0); if (s) ukey(s); tspecial(k); h->rep_at = t + 33; } }
+	if (REP_KEY) { u64 t = K->ticks(); if (t >= REP_AT) { u8 k = (u8)REP_KEY, s = uscan(k); if ((k >= 73 && k <= 82) || k == 70) ukey(0xe0); if (s) ukey(s); tspecial(k); REP_AT = t + 33; } }
 }
 /* "usb.buscar": new connections (enumeration waits), from the interface's loop. */
-static void uvrecover(volatile struct Uh *h);
+static void uvrecover(void);
 static int utake(void);
-static void usb_scan(void) {
-	volatile struct Uh *h = H;
-	if (!h->ready || !utake()) return;
+static void usb_scan_one(volatile struct Uh *h) {
 	ureap(h);
-	uvrecover(h);
 	for (u32 port = 1; port <= h->ports; port++) {
 		volatile struct UhPort *diag = &h->port[port - 1];
 		u64 reg = h->op + 0x400 + (port - 1) * 16;
@@ -669,19 +722,24 @@ static void usb_scan(void) {
 			if (h->devices == before && diag->attempts < 3) diag->connected = 0;
 		}
 	}
-	U.conectadas = h->storages;
-	h->busy = 0;
+}
+static void usb_scan(void) {
+	if (!utake()) return;
+	uvrecover();
+	for (u32 n = 0; n < NC; n++) if (HC[n].ready) usb_scan_one(&HC[n]);
+	U.conectadas = total_sticks();
+	BUSY = 0;
 }
 
 /* ---- "usb.disco" ---- */
 static void uerr(const char *s) { u32 i = 0; for (; s[i] && i < sizeof(U.error) - 1; i++) U.error[i] = s[i]; U.error[i] = 0; }
 static volatile struct UhDev *ustick(void) {
-	for (u32 i = 0; i < H->devices; i++) if (H->dev[i].storage && H->dev[i].error != 0x100) return &H->dev[i];
+	for (u32 n = 0; n < NC; n++) for (u32 i = 0; i < HC[n].devices; i++) if (HC[n].dev[i].storage && HC[n].dev[i].error != 0x100) { H = &HC[n]; return &HC[n].dev[i]; }
 	return 0;
 }
 /* One TRB, at most 64 KiB, from the transfer buffer or the command page. *done: bytes moved. */
 static int ubulk(volatile struct UhDev *d, int in, u64 pa, u32 len, u32 *done) {
-	volatile struct Uh *h = H;
+	volatile struct Uh *h = hof(d);
 	u64 at = in ? uput(d->in_ring, &d->in_prod, &d->in_cyc, pa, len, (1u << 10) | 32 | 4)
 	            : uput(d->out_ring, &d->out_prod, &d->out_cyc, pa, len, (1u << 10) | 32);
 	uw(h->db + d->slot * 4, in ? d->in_dci : d->out_dci);
@@ -691,7 +749,7 @@ static int ubulk(volatile struct UhDev *d, int in, u64 pa, u32 len, u32 *done) {
 }
 /* A stalled endpoint back to work: Reset Endpoint, its ring from where it is, CLEAR_FEATURE(ENDPOINT_HALT). */
 static void uclear(volatile struct UhDev *d, int in) {
-	volatile struct Uh *h = H; u32 dci = in ? d->in_dci : d->out_dci;
+	volatile struct Uh *h = hof(d); u32 dci = in ? d->in_dci : d->out_dci;
 	u64 at = uput(h->command, &h->producer, &h->cycle, 0, 0, (14u << 10) | (d->slot << 24) | (dci << 16)); uw(h->db, 0); ucomplete(h, at, 33, 0);
 	u64 ring = in ? d->in_ring : d->out_ring; u32 p = in ? d->in_prod : d->out_prod, c = in ? d->in_cyc : d->out_cyc;
 	at = uput(h->command, &h->producer, &h->cycle, (ring + p * 16) | c, 0, (16u << 10) | (d->slot << 24) | (dci << 16)); uw(h->db, 0); ucomplete(h, at, 33, 0);
@@ -706,10 +764,10 @@ static int uscsi(volatile struct UhDev *d, const u8 *cdb, u32 cl, int in, u32 le
 	for (u32 i = 0; i < 4; i++) { w[4 + i] = (u8)(tag >> (i * 8)); w[8 + i] = (u8)(len >> (i * 8)); }
 	w[12] = in ? 0x80 : 0; w[14] = (u8)cl;
 	for (u32 i = 0; i < cl; i++) w[15 + i] = cdb[i];
-	if (!ubulk(d, 0, d->cmdbuf, 31, &done)) { if ((H->error & 0xff) == 6) uclear(d, 0); return 0; }
-	if (len && !ubulk(d, in, d->dma, len, &done)) { if ((H->error & 0xff) != 6) return 0; uclear(d, in); }
+	if (!ubulk(d, 0, d->cmdbuf, 31, &done)) { if ((hof(d)->error & 0xff) == 6) uclear(d, 0); return 0; }
+	if (len && !ubulk(d, in, d->dma, len, &done)) { if ((hof(d)->error & 0xff) != 6) return 0; uclear(d, in); }
 	if (!ubulk(d, 1, d->cmdbuf + 512, 13, &done)) {
-		if ((H->error & 0xff) != 6) return 0;
+		if ((hof(d)->error & 0xff) != 6) return 0;
 		uclear(d, 1);
 		if (!ubulk(d, 1, d->cmdbuf + 512, 13, &done)) return 0;
 	}
@@ -725,9 +783,9 @@ static void usense(volatile struct UhDev *d) {
 /* Bulk-only reset recovery (the class's own reset, then both bulk endpoints cleared): what a stick needs after a
  * command it did not accept, or every later command fails too (2026-11-19, the HP: "la memoria USB no esta lista"). */
 static void ureset(volatile struct UhDev *d) {
-	ucontrol(H, d, 0x21, 0xff, 0, (uint16_t)d->iface, 0);
-	ubulk_setup(H, d, 1);
-	ucontrol(H, d, 0x02, 1, 0, (uint16_t)d->in_ep, 0); ucontrol(H, d, 0x02, 1, 0, (uint16_t)d->out_ep, 0);
+	ucontrol(hof(d), d, 0x21, 0xff, 0, (uint16_t)d->iface, 0);
+	ubulk_setup(hof(d), d, 1);
+	ucontrol(hof(d), d, 0x02, 1, 0, (uint16_t)d->in_ep, 0); ucontrol(hof(d), d, 0x02, 1, 0, (uint16_t)d->out_ep, 0);
 }
 /* Text for an error: "(codigo T-XXXXXX)", T = 'S' sense key/ASC/ASCQ from the stick, 'X' the controller's code. */
 static void uerr_code(const char *s, int sense) {
@@ -743,24 +801,24 @@ static void uerr_code(const char *s, int sense) {
  * wait on the event ring and take each other's answers): the others wait their turn, giving the processor away. */
 static int utake(void) {
 	u64 f; __asm__ volatile("pushfq; pop %0; cli" : "=r"(f) :: "memory");
-	int got = !H->busy; if (got) H->busy = 1;
+	int got = !BUSY; if (got) BUSY = 1;
 	if (f & 0x200) __asm__ volatile("sti" ::: "memory");
 	return got;
 }
 static u64 uenter(void) {
 	u64 f; __asm__ volatile("pushfq; pop %0; sti" : "=r"(f) :: "memory");
 	while (!utake()) { if (KAPI_HAS(K, ceder)) K->ceder(); else __asm__ volatile("pause"); }
-	H->wait_ms = 5000; return f;
+	WAIT_MS = 5000; return f;
 }
-static void uleave(u64 f, u32 error) { H->wait_ms = 0; H->error = error; H->busy = 0; if (!(f & 0x200)) __asm__ volatile("cli" ::: "memory"); }
+static void uleave(volatile struct Uh *h, u64 f, u32 error) { WAIT_MS = 0; h->error = error; BUSY = 0; if (!(f & 0x200)) __asm__ volatile("cli" ::: "memory"); }
 static int ud_abrir(void) {
 	U.presente = 0; U.sectores = 0; U.nombre[0] = 0; U.error[0] = 0;
 	for (u32 k = 0; k < 3; k++) { usb_scan(); if (ustick()) break; udelay(300); }
 	volatile struct UhDev *d = ustick();
 	if (!d) {
 		/* A port with something connected that failed: its error code, for the person reporting it. */
-		for (u32 i = 0; i < H->ports; i++) if (H->port[i].connected && H->port[i].error) {
-			static const char hx[] = "0123456789abcdef"; char m[64] = "la memoria USB no responde (error 0x000)"; u32 e = H->port[i].error;
+		for (u32 c = 0; c < NC; c++) for (u32 i = 0; i < HC[c].ports; i++) if (HC[c].port[i].connected && HC[c].port[i].error) {
+			static const char hx[] = "0123456789abcdef"; char m[64] = "la memoria USB no responde (error 0x000)"; u32 e = HC[c].port[i].error;
 			m[36] = hx[(e >> 8) & 15]; m[37] = hx[(e >> 4) & 15]; m[38] = hx[e & 15]; uerr(m); return 0;
 		}
 		uerr("no hay ninguna memoria USB conectada"); return 0;
@@ -795,7 +853,7 @@ static int ud_abrir(void) {
 		else if (last == 0xffffffffu) uerr("memoria USB de m\240s de 2 TB: no admitida");
 		else { U.sectores = (u64)last + 1; d->ready = 1; U.presente = 1; ok = 1; }
 	} else if (r != 1 && !U.error[0]) uerr("la memoria USB no contesta");
-	uleave(f, keep);
+	uleave(H, f, keep);
 	return ok;
 }
 /* READ(10) and WRITE(10), 128 sectors (64 KiB) a time, one more try after the stick's sense data. */
@@ -815,12 +873,12 @@ static int ud_move(u64 lba, u8 *data, u32 sectors, int write) {
 		if (!write) memcpy(data, (const void *)d->dma, bytes);
 		data += bytes; lba += n; sectors -= n;
 	}
-	uleave(f, keep);
+	uleave(H, f, keep);
 	return ok;
 }
 /* ---- "usb.vendor" (2026-11-23): the Wi-Fi adapter ---- */
 static volatile struct UhDev *uvdev(void) {
-	for (u32 i = 0; i < H->devices; i++) if (H->dev[i].vendor && H->dev[i].error != 0x100) return &H->dev[i];
+	for (u32 n = 0; n < NC; n++) for (u32 i = 0; i < HC[n].devices; i++) if (HC[n].dev[i].vendor && HC[n].dev[i].error != 0x100) return &HC[n].dev[i];
 	return 0;
 }
 static u64 vcli(void) { u64 f; __asm__ volatile("pushfq; pop %0; cli" : "=r"(f) :: "memory"); return f; }
@@ -828,17 +886,17 @@ static void vsti(u64 f) { if (f & 0x200) __asm__ volatile("sti" ::: "memory"); }
 static void vpost(volatile struct UhDev *d, u32 k) {
 	VRX[k].len = 0; VRX[k].state = 1;
 	VRX[k].trb = uput(d->v_in_ring, &d->v_in_prod, &d->v_in_cyc, VRX[k].pa, USBVENDOR_RX_SIZE, (1u << 10) | 32 | 4);
-	uw(H->db + d->slot * 4, d->v_in_dci);
+	uw(hof(d)->db + d->slot * 4, d->v_in_dci);
 }
 static int uv_ctrl(u8 reqtype, u8 request, u32 value, u32 index, void *data, u32 len) {
 	volatile struct UhDev *d = uvdev();
 	if (!d || len > 512 || (len && !data)) return 0;
-	u64 f = uenter(); u32 keep = H->error; int ok;
+	volatile struct Uh *h = hof(d); u64 f = uenter(); u32 keep = h->error; int ok;
 	volatile u8 *b = (volatile u8 *)(d->input + 3072);
-	if (reqtype & 0x80) { ok = ucontrol(H, d, reqtype, request, (uint16_t)value, (uint16_t)index, (uint16_t)len); if (ok) for (u32 i = 0; i < len; i++) ((u8 *)data)[i] = b[i]; }
-	else { for (u32 i = 0; i < len; i++) b[i] = ((const u8 *)data)[i]; ok = ucontrol_out(H, d, reqtype, request, (uint16_t)value, (uint16_t)index, (uint16_t)len); }
-	if (!ok) V.error = H->error;
-	uleave(f, keep);
+	if (reqtype & 0x80) { ok = ucontrol(h, d, reqtype, request, (uint16_t)value, (uint16_t)index, (uint16_t)len); if (ok) for (u32 i = 0; i < len; i++) ((u8 *)data)[i] = b[i]; }
+	else { for (u32 i = 0; i < len; i++) b[i] = ((const u8 *)data)[i]; ok = ucontrol_out(h, d, reqtype, request, (uint16_t)value, (uint16_t)index, (uint16_t)len); }
+	if (!ok) V.error = h->error;
+	uleave(h, f, keep);
 	return ok;
 }
 static int uv_arrancar(void) {
@@ -861,7 +919,7 @@ static int uv_enviar(u32 pipe, const void *data, u32 len) {
 		VTX0[k] = uput(d->v_out_ring[pipe], &d->v_out_prod[pipe], &d->v_out_cyc[pipe], VTX[k].pa, len, 1u << 10);
 		VTX[k].trb = uput(d->v_out_ring[pipe], &d->v_out_prod[pipe], &d->v_out_cyc[pipe], 0, 0, (1u << 10) | 32);
 	} else { VTX0[k] = 0; VTX[k].trb = uput(d->v_out_ring[pipe], &d->v_out_prod[pipe], &d->v_out_cyc[pipe], VTX[k].pa, len, (1u << 10) | 32); }
-	uw(H->db + d->slot * 4, d->v_out_dci[pipe]);
+	uw(hof(d)->db + d->slot * 4, d->v_out_dci[pipe]);
 	vsti(f); return 1;
 }
 static int uv_recibir(const u8 **data, u32 *len) {
@@ -879,9 +937,10 @@ static void uv_devolver(void) {
 }
 /* A halted bulk endpoint back to work (from usb.buscar, never from the clock): Reset Endpoint, the ring from where
  * it is, CLEAR_FEATURE(ENDPOINT_HALT). What was in flight there is lost; receive buffers are posted again in order. */
-static void uvrecover(volatile struct Uh *h) {
+static void uvrecover(void) {
 	volatile struct UhDev *d = uvdev();
 	if (!d || !vhalt) return;
+	volatile struct Uh *h = hof(d);
 	u32 halted = vhalt; vhalt = 0;
 	for (u32 p = 0; p <= d->v_nout; p++) {
 		if (!(halted & (1u << p))) continue;
@@ -911,16 +970,14 @@ static int ud_vaciar(void) {
 	u8 c[10] = {0x35, 0, 0, 0, 0, 0, 0, 0, 0, 0}; int r = uscsi(d, c, 10, 0, 0);
 	if (r == 2) usense(d);
 	if (r == 0) ureset(d);   /* a stick that refuses this command must not stay stuck for the next ones */   /* some sticks have no cache and say so: not an error */
-	uleave(f, keep);
+	uleave(H, f, keep);
 	return r != 0;
 }
 
 /* "usb.lista" (2026-11-23): what is connected, for the person and for the log: each device with its maker and
  * product numbers, and each port where something is connected but failed, with its error code. */
 static void uhex(u32 v, u32 digits) { static const char hx[] = "0123456789abcdef"; for (int s = (int)(digits - 1) * 4; s >= 0; s -= 4) K->putc(hx[(v >> s) & 15]); }
-static void usb_lista(void) {
-	volatile struct Uh *h = H;
-	K->print("Aparatos USB:\n");
+static void usb_lista_one(volatile struct Uh *h) {
 	for (u32 i = 0; i < h->devices; i++) {
 		volatile struct UhDev *d = &h->dev[i];
 		K->print("  puerto "); K->print_dec(d->port); K->print("  "); uhex(d->vid, 4); K->putc(':'); uhex(d->pid, 4); K->print("  ");
@@ -935,6 +992,27 @@ static void usb_lista(void) {
 		K->print(", estado "); uhex(q->before, 8); K->putc('/'); uhex(q->after, 8); K->putc('\n');
 	}
 }
+static void usb_lista(void) {
+	K->print("Aparatos USB:\n");
+	if (!NC) K->print("  sin controladores xHCI\n");
+	for (u32 n = 0; n < NC; n++) {
+		volatile struct Uh *h = &HC[n];
+		if (NC > 1 || !h->ready) {
+			K->print(" controlador "); K->print_dec(n + 1); K->print(" ("); uhex(h->pci_id & 65535, 4); K->putc(':'); uhex(h->pci_id >> 16, 4); K->print(", PCI "); uhex(h->bdf, 4);
+			K->print("): "); if (h->ready) { K->print_dec(h->ports); K->print(" puertos\n"); } else { K->print("no arranca, error 0x"); uhex(h->error, 3); K->putc('\n'); }
+		}
+		if (h->ready) usb_lista_one(h);
+	}
+	if (PS2 || !total_kb()) {
+		K->print(" teclado interno: "); K->print(PS2 == 2 ? "responde" : PS2 ? "no contesta" : "sin controlador PS/2");
+		K->print(" (estado "); uhex(pin(0x64), 2); K->print(", ajuste "); uhex(PS2_CFG, 3); K->print(", respuesta "); uhex(PS2_ACK, 3); K->print(")\n");
+	}
+}
+static int in_pack(const char *name) {
+	const struct BootInfo *b = K->boot_info(); const u8 *p = (const u8 *)b->pack; if (!p) return 0;
+	for (u32 i = 0; i < *(const u32 *)(p + 16); i++) { const u8 *e = p + 64 + i * 20; u32 k = 0; while (name[k] && e[k] == name[k]) k++; if (!name[k] && !e[k]) return 1; }
+	return 0;
+}
 u64 mod_main(const struct Kapi *k, const char *args) {
 	(void)args;
 	K = k;
@@ -942,7 +1020,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (k->find("usb.buscar")) { void (*l)(void) = (void (*)(void))k->find("usb.lista"); if (l) l(); else k->print("USB ya esta funcionando.\n"); return 0; }
 	const struct BootInfo *b = k->boot_info();
 	SW = b->width ? b->width : 640; SH = b->height ? b->height : 480;
-	H = k->alloc((sizeof(struct Uh) + 4095) / 4096);
+	HC = H = k->alloc((sizeof(struct Uh) * UC_MAX + 4095) / 4096);
 	M = k->alloc(1);
 	if (!H || !M) { k->print("USB: sin memoria.\n"); return 2; }
 	M->magic = RATON_MAGIC; M->x = (int32_t)SW / 2; M->y = (int32_t)SH / 2;
@@ -950,14 +1028,15 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	T->magic = TECLAS_MAGIC;
 	S = (volatile struct Teclas *)((volatile u8 *)M + 3072);
 	S->magic = TECLAS_MAGIC;
-	H->busy = 1;
-	int ok = uinitialize(H);
-	H->busy = 0;
-	if (!ok) {
+	BUSY = 1;
+	u32 ok = 0;
+	for (u32 b2; NC < UC_MAX && (b2 = pci_clase(0x0c0330, 0xffffff, NC)) < PCI_END;) { HC[NC].idx = NC; NC++; ok += (u32)uinitialize(&HC[NC - 1], b2); }
+	BUSY = 0;
+	if (!total_kb()) { ps2_start(); PS2_READ = PS2 != 0; }
+	if (!ok && PS2 != 2) {
 		k->print("USB: no arranca, error ");
-		k->print_hex(H->error);
-		k->print(H->error == 1 ? " (no hay controlador xHCI)\n" : "\n");
-		return 3;
+		k->print_hex(NC ? HC[0].error : 1);
+		k->print(NC ? "\n" : " (no hay controlador xHCI)\n");
 	}
 	k->publish("raton", (u64)M);
 	k->publish("teclas", (u64)T);
@@ -970,10 +1049,16 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	k->publish("usb.lista", (u64)usb_lista);
 	k->timer_add(usb_tick, 4);
 	k->keep();
+	if (in_pack("TACTIL.MOD")) k->run("tactil", "auto");   /* 2026-12-22: the laptop's touchpad, only in the image for other PCs */
 	k->print("USB: teclados ");
-	k->print_dec(H->keyboard);
+	k->print_dec(total_kb());
 	k->print(", ratones ");
-	k->print_dec(H->mouse);
+	k->print_dec(total_mouse());
 	k->putc('\n');
+	/* Neither keyboard nor mouse: nobody could ask why, so it is said here before Inicio covers it (a photo tells). */
+	if (!total_kb() && !total_mouse() && PS2 != 2) {
+		k->print("\nNo hay teclado ni rat\242n. Haz una foto de esta pantalla (sigue sola en 30 segundos).\n"); usb_lista();
+		for (u32 i = 0; i < 30 && !total_kb() && !total_mouse(); i++) { udelay(1000); usb_scan(); }
+	}
 	return 0;
 }

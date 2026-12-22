@@ -15,12 +15,33 @@ struct GX {
 	int scrn1_pal, scrn1_bg;
 } GX;
 static void gfx_reset(void) { mset(&GX, 0, sizeof GX); }
+/* Letters of 8 rows out of the 16-row font (2026-12-20: one row of every two was left out, and the bars of B, E or A
+ * went with them). The rows that go are those most like the next one; the letters keep their common line (row 6) and
+ * what hangs under it is row 7. Frames and blocks (176-223) and the signs under 32 as before. */
+static uint8_t f8[256][8], f8_ok[256];
+static int bits_of(int v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
+static const uint8_t *font8(const uint8_t *f, int c) {
+	uint8_t *o = f8[c]; if (f8_ok[c]) return o;
+	const uint8_t *g = f + c * 16;
+	if (c < 32 || (c >= 176 && c < 224)) { for (int r = 0; r < 8; r++) o[r] = g[r * 2 + 1]; f8_ok[c] = 1; return o; }
+	o[0] = g[2] ? g[2] : g[1]; o[1] = g[3] != o[0] && g[3] ? g[3] : g[4];
+	int best = 1 << 20, ba = 5, bb8 = 6;                       /* of rows 5 to 11, two go */
+	for (int a = 5; a < 11; a++) for (int b = a + 1; b < 11; b++) {
+		int ka = a - 1, kb8 = b + 1, ca, cb;
+		if (b == a + 1) { ca = bits_of(g[a] ^ g[ka]); cb = bits_of(g[b] ^ g[kb8]); }
+		else { int u = bits_of(g[a] ^ g[a - 1]), v = bits_of(g[a] ^ g[a + 1]); ca = u < v ? u : v; u = bits_of(g[b] ^ g[b - 1]); v = bits_of(g[b] ^ g[b + 1]); cb = u < v ? u : v; }
+		if (ca * ca + cb * cb < best) { best = ca * ca + cb * cb; ba = a; bb8 = b; }
+	}
+	int n = 2; for (int r = 5; r < 12; r++) if (r != ba && r != bb8) o[n++] = g[r];
+	o[7] = g[14] ? g[14] : g[13] ? g[13] : g[12];
+	f8_ok[c] = 1; return o;
+}
 static const uint8_t *font_of(int h, int c, int row) {          /* a row of letter c at height h (8, 14 or 16) */
 	static uint8_t zero;
 	const uint8_t *f = H->font16; if (!f) return &zero;
 	if (h == 16) return f + c * 16 + row;
 	if (h == 14) return f + c * 16 + row + 1;
-	return f + c * 16 + row * 2 + 1;
+	return font8(f, c) + row;
 }
 static uint32_t rgb63(int r, int g, int b) { return (uint32_t)(r * 255 / 63) << 16 | (uint32_t)(g * 255 / 63) << 8 | (uint32_t)(b * 255 / 63); }
 static void vga256(void) {
@@ -79,7 +100,7 @@ static void gfx_mode_init(int mode) {
 	S.w = w; S.h = h; S.cw = 8; S.ch = ch; S.cols = w / 8; S.rows = h / ch; S.ncol = nc;
 	for (int i = 0; i < pages; i++) GX.page[i] = qalloc((uint64_t)w * (uint64_t)h);
 	GX.npages = pages; GX.apage = 0; GX.vpage = 0; S.pix = GX.page[0];
-	S.fg = nc - 1; if (mode == 1) S.fg = 3; S.bg = 0;
+	S.fg = nc > 16 ? 15 : nc - 1; if (mode == 1) S.fg = 3; S.bg = 0;      /* 2026-12-20: 255 is black in SCREEN 13 */
 	GX.win = 0; gfx_view_reset(); GX.lx = w / 2; GX.ly = h / 2;
 	qfree(S.ch8); qfree(S.at8); S.ch8 = 0; S.at8 = 0;
 	pal_default();

@@ -27,6 +27,9 @@ typedef int int32_t;
 #include "../../include/teclas.h"
 #include "../../include/ia.h"
 #include "../../include/teclado.h"   /* Russian typed in Cyrillic in the box (user, 2026-12-09) */
+#include "../../include/acceso.h"    /* the voice mode (2026-12-21) */
+#include "../../include/bateria.h"   /* the laptop's battery (2026-12-22) */
+#include "../../include/paquete.h"
 static struct Fuentes fuentes = {FUENTES_MAGIC, 5, &font82_glyph[0][0], font82_alpha, font82_sizes, 0, 0, 0, 0};
 
 void *memset(void *d, int c, unsigned long n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
@@ -119,6 +122,11 @@ static u32 bar_w82(void) { return x82(1302) - bar_x82(); }
 static u32 bar_h82(void) { return x82(105); }
 static u32 text_x82(void) { return bar_x82() + x82(190); }
 static u32 text_right82(void) { return bar_x82() + bar_w82() - x82(155); }
+/* The microphone button (2026-12-22; until then it was only a drawing): what ACCESO.MOD is doing, by colour. */
+static u32 mic_drawn; static const struct Kapi *KK;
+static u32 mic_state(void) { struct Acceso *x = (struct Acceso *)KK->find("acceso"); return x && x->magic == ACCESO_MAGIC && x->version >= 2 && x->boton ? (x->pulsado || x->estado == 4 ? (x->estado < 2 ? 5 : x->estado) : x->estado >= 9 ? x->estado : 0) : 0; }
+static u32 mic_color(u32 s) { return s == 2 ? 0x1fa65a : s == 3 ? 0x35e884 : s == 4 ? 0x3f8cff : s == 5 || s == 6 ? 0xd99a2b : s >= 9 ? 0xb23a3a : 0x52667e; }
+static const char *mic_text(u32 s) { return s == 2 ? "Te escucho: habla" : s == 3 ? "Te estoy oyendo..." : s == 4 ? "Entendiendo lo que has dicho..." : s == 5 || s == 6 ? "Preparando el micr\242fono..." : s == 9 ? "No encuentro ning\243n micr\242fono" : s == 10 ? "Falta el archivo del o\241do (Acceso/oido.bin)" : 0; }
 static void mic82(int32_t cx, int32_t cy, u32 color) {
 	int32_t r = W >= 800 ? 4 : 3;
 	circle82(cx, cy - 6, r, color, 255, 0);
@@ -127,7 +135,6 @@ static void mic82(int32_t cx, int32_t cy, u32 color) {
 	line82(cx - r - 4, cy + 5, cx, cy + 9, color, 255); line82(cx, cy + 9, cx + r + 4, cy + 5, color, 255); line82(cx, cy + 9, cx, cy + 14, color, 255); line82(cx - 5, cy + 14, cx + 5, cy + 14, color, 255);
 }
 /* The input bar, as ui82_input. */
-static const struct Kapi *KK;
 /* One letter of what is typed in the box, drawn if draw; its advance. A Chinese character typed with pinyin
  * (include/teclado.h, three bytes) is its 16x16 letter grown to the font's size. */
 static u32 letra82(const char **s, u32 f, u32 x, u32 y, u32 color, int draw) {
@@ -160,7 +167,7 @@ static void draw_input(void) {
 		put82((int32_t)(bx + x), (int32_t)(by + y), mix82(bg82(bx + x, by + y), color, border ? 220 : 94));
 	}
 	int32_t cy = (int32_t)(by + h / 2), mx = (int32_t)(bx + x82(96)), sx = (int32_t)(bx + w - x82(90)), radius = (int32_t)x82(56);
-	circle82(mx, cy, radius + 5, 0x15caff, 20, 1); circle82(mx, cy, radius, 0x52667e, 195, 1); circle82(mx, cy, radius, 0x6feaff, 240, 0); mic82(mx, cy, 0x031d3a);
+	circle82(mx, cy, radius + 5, 0x15caff, 20, 1); circle82(mx, cy, radius, mic_color(mic_drawn), 195, 1); circle82(mx, cy, radius, 0x6feaff, 240, 0); mic82(mx, cy, 0x031d3a);
 	circle82(sx, cy, radius, 0x506587, 145, 1); circle82(sx, cy, radius, 0xd5d9ff, 70, 0);
 	for (int32_t t = 0; t < 2; t++) { line82(sx - 3 + t, cy - 9, sx + 6 + t, cy, 0xffffff, 255); line82(sx + 6 + t, cy, sx - 3 + t, cy + 9, 0xffffff, 255); }
 	/* A letter may be two or three bytes (Cyrillic or Chinese typed, include/teclado.h): drawn and skipped whole. */
@@ -201,6 +208,22 @@ static void draw_status(void) {
 	flush(bar_x82(), y, bar_w82(), h);
 }
 static void two(char *s, u32 v) { s[0] = (char)('0' + v / 10 % 10); s[1] = (char)('0' + v % 10); }
+/* The laptop's battery, at the left of the clock (BATERIA.MOD, 2026-12-22). */
+static u32 bat_key(void) { struct Bateria *b = (struct Bateria *)KK->find("bateria"); return b && b->magic == BATERIA_MAGIC && b->lista && b->puesta ? 1000 + b->porcentaje * 4 + (b->cargando ? 2 : 0) + (b->enchufado ? 1 : 0) : 0; }
+static u32 bat_drawn;
+static void draw_battery(void) {
+	u32 k = bat_key(), x = W - 290, y = margin82() + 12; bat_drawn = k;
+	restore82(x, y, 130, 44);
+	if (k) {
+		u32 p = (k - 1000) / 4, col = (k & 1) ? 0x4be08a : p <= 15 ? 0xff5a4a : 0xffffff; int32_t bx = (int32_t)x + 2, by = (int32_t)y + 12;
+		line82(bx, by, bx + 36, by, 0xffffff, 255); line82(bx, by + 17, bx + 36, by + 17, 0xffffff, 255); line82(bx, by, bx, by + 17, 0xffffff, 255); line82(bx + 36, by, bx + 36, by + 17, 0xffffff, 255);
+		for (int32_t j = 5; j < 13; j++) for (int32_t i = 37; i < 40; i++) put82(bx + i, by + j, 0xffffff);
+		for (int32_t j = 3; j < 15; j++) for (int32_t i = 3; i < 3 + (int32_t)(31 * p + 99) / 100; i++) put82(bx + i, by + j, col);
+		char s[8]; u32 n = 0; if (p >= 100) s[n++] = '1'; if (p >= 10) s[n++] = (char)('0' + p / 10 % 10); s[n++] = (char)('0' + p % 10); s[n++] = ' '; s[n++] = '%'; if (k & 2) s[n++] = '+'; s[n] = 0;
+		text82(x + 50, y + 11, s, 0, col == 0x4be08a ? 0xffffff : col);
+	}
+	flush(x, y, 130, 44);
+}
 static void draw_clock(void) {
 	u32 x = W - 150, y = margin82() + 12;
 	restore82(x, y, 150, 83);
@@ -302,6 +325,7 @@ static void draw_all(void) {
 	center82(y82(524), "\250Qu\202 quieres hacer?", W < 800 ? 2 : 3, 0xffffff);
 	flush(0, 0, W, H);
 	draw_clock();
+	draw_battery();
 	draw_flags();
 	draw_input();
 	draw_status();
@@ -334,9 +358,14 @@ static void estado(const char *t) {
 }
 static struct Ia *ia(void) { struct Ia *a = (struct Ia *)KK->find("ia"); return a && a->magic == IA_SRV_MAGIC ? a : 0; }
 static u32 ask_ai, loading; static u64 loading_at;
+static u32 voice_ready;  /* 1 = switched on by "enciende la IA": "ya puedo contestarte" once it is on */
+static u32 voice_wait;   /* 1 = a spoken question waits for the AI being switched on, 2 = it is being switched on */
+static void copy_frase(struct Acceso *ac, const char *f) { u32 i = 0; for (; f[i] && i < sizeof ac->pedida - 1; i++) ac->pedida[i] = f[i]; ac->pedida[i] = 0; }
 /* ---- The two switches (user, 2026-12-03): 0 the AI, 1 coder; under "Tu sistema, tu asistente" ---- */
 static u32 want[2];              /* asked with a click, not sent yet: 1 = on, 2 = off */
 static u32 off_sent[2], sw_drawn[2] = {~0u, ~0u};
+/* Coder is not on the laptop (user, 2026-12-22): there only the AI has its switch. A laptop is known by its battery. */
+static u32 sw_n(void) { return KK->find("bateria") ? 1 : 2; }
 static u32 sw_w(void) { u32 w = x82(330); return w < 230 ? 230 : w; }
 static u32 sw_h(void) { u32 h = x82(84); return h < 48 ? 48 : h; }
 static u32 sw_y(u32 i) { return margin82() + 96 + i * (sw_h() + 14); }
@@ -367,8 +396,8 @@ static void draw_switch(u32 i, u32 st) {
 	flush(bx, by, w, h);
 	sw_drawn[i] = st;
 }
-static const char *idle_status(struct Ia *a) { return !a ? "La IA no est\240 en el sistema" : sw_loaded(a, 0) || sw_loaded(a, 1) ? "Listo para ayudarte" : "Las IAs est\240n apagadas"; }
-static void draw_home(struct Ia *a) { draw_all(); for (u32 i = 0; i < 2; i++) draw_switch(i, sw_state(a, i)); }
+static const char *idle_status(struct Ia *a) { return !a ? "La IA no est\240 en el sistema" : sw_loaded(a, 0) || sw_loaded(a, 1) ? "Listo para ayudarte" : sw_n() == 1 ? "IA apagada" : "Las IAs est\240n apagadas"; }
+static void draw_home(struct Ia *a) { draw_all(); for (u32 i = 0; i < sw_n(); i++) draw_switch(i, sw_state(a, i)); }
 static void sw_click(struct Ia *a, u32 i) {
 	if (!a || a->version < 3) return;
 	if (want[i]) want[i] = 0;                                  /* not sent yet: never mind */
@@ -407,11 +436,15 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	KK = k;
 	idioma_inicio(k, &fuentes);                            /* the language chosen last time (Sistema/Idiomas/elegido.txt) */
 	k->publish("interfaz.estado", (u64)estado);
+	if (!k->find("bateria") && en_paquete(k, "BATERIA.MOD")) k->run("bateria", "auto");   /* before the first drawing: sw_n */
 	status_text = idle_status(ia());
 	draw_home(ia());
 	/* The network, in a task of IA.MOD; no model is loaded (2026-12-03). Once it is up Inicio is drawn again whole:
 	 * the network service writes on the console. */
 	{ struct Ia *a = ia(); if (a && !k->find("red") && a->orden("auto fondo")) { loading = 1; loading_at = k->ticks(); } }
+	/* The voice mode (2026-12-21): ACCESO.MOD greets with recorded sentences and listens, if Acceso/modo_voz.txt is
+	 * on the data disk; otherwise it goes away at once. */
+	if (!k->find("acceso")) k->run("acceso", "inicio");
 	if (m && m->magic == RATON_MAGIC && m->ready) pointer_show(m->x, m->y);
 	u64 last = k->ticks(), seen = m ? m->packets : 0;
 	u32 buttons = 0, open_lamas = 0;
@@ -434,10 +467,35 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 				break;
 			}
 		}
-		for (u32 i = 0; i < 2; i++) { u32 st = sw_state(a, i); if (st != sw_drawn[i]) { int ox = px, oy = py; pointer_hide(); draw_switch(i, st); if (ox >= 0) pointer_show(ox, oy); } }
+		/* The voice mode (2026-12-21): a question spoken to ACCESO.MOD is asked as if typed. The AI is switched on only
+		 * now (it works on demand); a recorded sentence says so, and another one if it cannot be (none installed). */
+		{
+			struct Acceso *ac = (struct Acceso *)k->find("acceso");
+			if (ac && ac->magic == ACCESO_MAGIC) {
+				if (ac->cerrar) ac->cerrar = 0;                        /* "adiós" with no bubble open: nothing to close */
+				if (ac->nuevo && a && !ask_ai && !voice_wait) {
+					u32 i = 0; for (; i < 200 && ac->pregunta[i]; i++) a->pregunta[i] = ac->pregunta[i];
+					a->pregunta[i] = 0; ac->nuevo = 0; ask_ai = 1;
+					if (!sw_loaded(a, 0)) { voice_wait = 1; if (a->cargando != 1) want[0] = 1; copy_frase(ac, "despertando"); }
+					else ac->ia_manda = 1;                         /* from now on the AI answers and acts */
+				}
+				/* "Enciende la inteligencia artificial", with no question: it is switched on and says it is ready. */
+				if (ac->encender && a && !voice_wait) {
+					ac->encender = 0;
+					if (sw_loaded(a, 0)) { ac->ia_manda = 1; copy_frase(ac, "lista"); }
+					else { voice_wait = 1; voice_ready = 1; if (a->cargando != 1) want[0] = 1; copy_frase(ac, "despertando"); }
+				}
+				if (!a) voice_wait = 0;
+				else if (voice_wait == 1 && (want[0] || a->cargando == 1)) voice_wait = 2;   /* the order went out */
+				if (a && voice_wait && sw_loaded(a, 0)) { voice_wait = 0; ac->ia_manda = 1; if (voice_ready) copy_frase(ac, "lista"); voice_ready = 0; }
+				else if (a && voice_wait == 2 && !want[0] && a->cargando != 1 && !a->ocupada) { voice_wait = 0; voice_ready = 0; ask_ai = 0; a->pregunta[0] = 0; copy_frase(ac, "no_hay_ia"); }
+			}
+		}
+		{ u32 ms = mic_state(); if (ms != mic_drawn) { int ox = px, oy = py; mic_drawn = ms; status_text = mic_text(ms) ? mic_text(ms) : idle_status(a); pointer_hide(); draw_input(); draw_status(); if (ox >= 0) pointer_show(ox, oy); } }
+		for (u32 i = 0; i < sw_n(); i++) { u32 st = sw_state(a, i); if (st != sw_drawn[i]) { int ox = px, oy = py; pointer_hide(); draw_switch(i, st); if (ox >= 0) pointer_show(ox, oy); } }
 		/* A question for the AI: its bubble takes the screen and gives Inicio back. Typed while the AI is still loading,
 		 * it waits until it is free. With both off only a plain "abre X" is done: it needs no model. */
-		if (a && ask_ai && !a->ocupada) {
+		if (a && ask_ai && !a->ocupada && !voice_wait) {
 			u32 on = sw_loaded(a, 0) || sw_loaded(a, 1);
 			const char *after = 0;
 			pointer_hide();
@@ -467,14 +525,15 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 					else status_text = idle_status(a);
 					draw_home(a); pointer_show(x, y);
 				}
+				else if ((u32)y >= by && (u32)y < by + h && (u32)x >= bx && (u32)x < bx + x82(96) + x82(62)) k->run("acceso", "boton");
 				else if ((u32)y >= by && (u32)y < by + h && (u32)x > text_right82() + 8 && (u32)x < bx + w) { pointer_hide(); submit(); draw_input(); pointer_show(x, y); }
 				else if ((u32)x >= 32 && (u32)x < 32 + sw_w() && (u32)y >= sw_y(0) && (u32)y < sw_y(0) + sw_h()) sw_click(a, 0);
-				else if ((u32)x >= 32 && (u32)x < 32 + sw_w() && (u32)y >= sw_y(1) && (u32)y < sw_y(1) + sw_h()) sw_click(a, 1);
+				else if (sw_n() > 1 && (u32)x >= 32 && (u32)x < 32 + sw_w() && (u32)y >= sw_y(1) && (u32)y < sw_y(1) + sw_h()) sw_click(a, 1);
 				else if ((u32)y >= H - 48 && (u32)x >= (foot_x(1) < W - 140 ? foot_x(1) - 10 : W - 140)) break;
 				else if ((u32)y >= H - 48 && (u32)x >= (foot_x(0) < W - 270 ? foot_x(0) - 10 : W - 270)) open_lamas = 1;
 			}
 		}
-		while (t && tail != t->head) { u8 sc = t->ring[tail & 63]; tail++; if (sc == TK_F4) open_lamas = 1; }
+		while (t && tail != t->head) { u8 sc = t->ring[tail & 63]; tail++; if (sc == TK_F4) open_lamas = 1; if (sc == TK_F2) k->run("acceso", "boton"); }   /* F2: the microphone, as its button (it was so in the first screen) */
 		if (open_lamas) {
 			open_lamas = 0;
 			pointer_hide();
@@ -494,6 +553,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			if (now - last >= 1000) {
 				last = now;
 				if (usb_scan) usb_scan();
+				if (bat_key() != bat_drawn) { int ox = px, oy = py; u32 low = bat_key(); pointer_hide(); draw_battery(); if (low && !(low & 1) && (low - 1000) / 4 <= 10) { status_text = "Queda poca bater\241a: enchufa el cargador"; draw_status(); } if (ox >= 0) pointer_show(ox, oy); }
 				k->rtc(clock_now);
 				if (clock_now[4] != clock_drawn[4] || clock_now[3] != clock_drawn[3] || clock_now[0] != clock_drawn[0]) { int ox = px, oy = py; pointer_hide(); draw_clock(); if (ox >= 0) pointer_show(ox, oy); }
 			}

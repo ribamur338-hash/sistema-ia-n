@@ -75,7 +75,7 @@ static void draw(void) {
 	fill(W - 44 * S1, 0, 44 * S1, TH - S1, C_CLOSE); glyph(W - 26 * S1, (TH - 16 * S1) / 2, 'X', 0xffffff, C_CLOSE);
 	if (ventana_puede()) fill(W - 72 * S1, TH / 2, 12 * S1, 2 * S1, 0xffffff);   /* "-", to minimise (include/minimo.h) */
 	u32 y0 = TH + 4 * S1, R = rows();
-	if (sel < top) top = sel;
+	if (KIND[sel] == N_PICK && sel < top) top = sel;   /* 2026-12-22: a page with nothing to pick went back to the top on every draw */
 	if (KIND[sel] == N_PICK && sel >= top + R) top = sel - R + 1;
 	if (top + R > nl) top = nl > R ? nl - R : 0;
 	for (u32 r = 0; r < R; r++) {
@@ -335,6 +335,9 @@ static void page_seguridad(void) {
 	line(N_TEXT); s_("  Lo que consulta queda apuntado en IA/Registro/consultas.txt.");
 }
 static void check(int ok, const char *what, const char *why) { line(ok ? N_OK : N_BAD); s_(ok ? "  [bien]   " : "  [fallo]  "); s_(what); if (why && *why) { s_(": "); s_(why); } }
+/* What this computer simply does not have, or is switched off: in grey, it is no fault (user, 2026-12-22, on the laptop:
+ * "veo mucho rojo": no cable, no USB adapter, the AI off, and everything worked). */
+static void absent(const char *tag, const char *what, const char *why) { line(N_SOFT); s_(tag); s_(what); if (*why) { s_(": "); s_(why); } }
 static void page_diagnostico(void) {
 	title = "Herramientas - Diagn\242stico"; clear();
 	footer("Comprobando...");
@@ -355,13 +358,18 @@ static void page_diagnostico(void) {
 	struct Red *r = (struct Red *)K->find("red");
 	if (!r) { K->run("red", ""); r = (struct Red *)K->find("red"); draw(); }
 	struct Tarjeta *t = (struct Tarjeta *)K->find("tarjeta");
-	check(t && t->magic == TARJETA_MAGIC && t->state == 2, "Tarjeta de red", t ? (t->state == 2 ? "" : "no funciona") : "no hay tarjeta conocida");
-	check(t && t->link, "Cable de red", t && t->link ? "" : "sin enlace");
+	struct Tarjeta *w = (struct Tarjeta *)K->find("wifi.tarjeta"); if (w && w->magic != TARJETA_MAGIC) w = 0;
+	int air = w && w->state == 2 && w->link;   /* on the Wi-Fi: the cable is not missed */
+	if (!t && w) absent("  [no hay] ", "Tarjeta de red por cable", "");
+	else check(t && t->magic == TARJETA_MAGIC && t->state == 2, "Tarjeta de red", t ? (t->state == 2 ? "" : "no funciona") : "no hay tarjeta conocida");
+	if (air && !(t && t->link)) { if (t) absent("  [no hay] ", "Cable de red", "conectado por Wi-Fi"); }
+	else check(t && t->link, "Cable de red", t && t->link ? "" : "sin enlace");
 	/* The Wi-Fi (2026-11-24, user: "en diagnosticos no aparece el wifi"): the USB adapter, its chip, its link. */
 	{
 		struct UsbVendor *v = (struct UsbVendor *)K->find("usb.vendor"); if (v && v->magic != USBVENDOR_MAGIC) v = 0;
-		struct Tarjeta *w = (struct Tarjeta *)K->find("wifi.tarjeta"); if (w && w->magic != TARJETA_MAGIC) w = 0;
-		check(v && v->presente && v->vid == 0x0bda, "Adaptador Wi-Fi USB (Realtek)", v && v->presente ? (v->vid == 0x0bda ? "" : "no es Realtek") : "no se ha encontrado");
+		if (w && !(v && v->presente)) check(air, "Wi-Fi del equipo", air ? "conectado" : w->state == 2 ? "sin conectar (Red > Wi-Fi)" : "el chip no funciona");
+		else if (!(v && v->presente) && t && t->link) absent("  [no hay] ", "Adaptador Wi-Fi USB", "conectado por cable");
+		else check(v && v->presente && v->vid == 0x0bda, "Adaptador Wi-Fi USB (Realtek)", v && v->presente ? (v->vid == 0x0bda ? "" : "no es Realtek") : "no se ha encontrado");
 		if (v && v->presente && v->vid == 0x0bda) {
 			check(w != 0, "M\242dulo Wi-Fi en marcha", w ? "" : "escribe wifi en la consola");
 			if (w) check(w->state == 2 && w->link, "Conexi\242n Wi-Fi", w->state == 2 && w->link ? "" : w->state == 4 ? "el chip no funciona (wifi registro)" : "sin conectar (wifi redes, wifi conectar)");
@@ -380,9 +388,11 @@ static void page_diagnostico(void) {
 	line(N_HEAD); s_("Inteligencia artificial");
 	struct Ia *ai = ia();
 	check(ai != 0, "M\242dulo de la IA en memoria", "");
-	if (ai) { check(ai->cargada, "Modelo cargado", ai->cargada ? ai->modelo : "en Configuraci\242n > Personalizaci\242n se elige");
+	if (ai) { if (ai->cargada) check(1, "Modelo cargado", ai->modelo); else absent("  [apagada] ", "IA", "se enciende en Inicio");
 		if (ai->hilos) { line(N_TEXT); s_("           N\243cleos para la IA: "); n_(ai->hilos); }
-		if (ai->version >= 2) check(ai->programacion, "Modelo de programaci\242n (coder)", ai->programacion ? ai->modelo_prog : "no cargado (qwen2.5-coder-7b.gguf en el disco de datos)");
+		if (K->find("bateria")) {}   /* the laptop has no coder (2026-12-22) */
+		else if (ai->version >= 2 && !ai->programacion) absent("  [apagada] ", "Coder", "se enciende en Inicio");
+		else if (ai->version >= 2) check(1, "Modelo de programaci\242n (coder)", ai->modelo_prog);
 		else check(0, "Modelo de programaci\242n (coder)", "la IA cargada es anterior: reinicia"); }
 }
 

@@ -1,0 +1,7 @@
+-IC:/Users/User/Desktop/imagen systemai/trabajo_fuentes/nucleo2/otros_pc/wifi2/compat
+-IC:/Users/User/Desktop/imagen systemai/trabajo_fuentes/nucleo2/otros_pc/wifi2/rtw89
+-w
+-Werror=implicit-function-declaration
+-fno-strict-aliasing
+-fwrapv
+-fno-delete-null-pointer-checks

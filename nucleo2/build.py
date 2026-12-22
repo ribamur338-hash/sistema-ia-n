@@ -103,7 +103,7 @@ def module(folder):
 mods = []
 # New modules go after the others (2026-11-21): in alphabetical order one would move every slot after it, and the
 # update by parts would carry all those modules again.
-NUEVOS = ['linux', 'audio', 'video', 'voz', 'wifi', 'grabar', 'util', 'cuatro', 'traza', 'puertos', 'procesos', 'remoto', 'bloques', 'cartas', 'herram', 'hoja', 'qbasic', 'agenda', 'claude', 'codex']
+NUEVOS = ['linux', 'audio', 'video', 'voz', 'wifi', 'grabar', 'util', 'cuatro', 'traza', 'puertos', 'procesos', 'remoto', 'bloques', 'cartas', 'herram', 'hoja', 'qbasic', 'agenda', 'claude', 'codex', 'acceso', 'libro']
 for folder in sorted((R / 'modulos').iterdir(), key=lambda f: (NUEVOS.index(f.name) + 1 if f.name in NUEVOS else 0, f.name)):
     if folder.is_dir() and any(folder.glob('*.c')):
         name = (folder.name.upper() + '.MOD').encode()
@@ -160,22 +160,33 @@ def slotted(entries, slot=65536, room=65536):
         # 2026-12-12 (Java: socketpair, epoll...): LINUX.MOD outgrew its 2 slots and the pack had 16 KiB left; it
         # takes one more and VIDEO.MOD, which had 4 slots of room, gives one back.
         if name == b'LINUX.MOD' and len(data) <= 3 * slot: slots = 3
+        # 2026-12-21 (Qwen3.5 and its eye): IA.MOD outgrew its 6 slots (348 -> 412 KB); it takes a 7th and CODEX.MOD, which
+        # fits in one, gives back its second (it keeps 4 KiB to grow, as CLAUDE.MOD).
+        if name == b'IA.MOD' and have == 6 and len(data) <= 7 * slot: slots = 7
         if name == b'VIDEO.MOD' and have == 90 and len(data) <= 89 * slot: slots = 89
         # 2026-12-14 (CLAUDE.MOD, the pack 100 KB over): VIDEO.MOD gives two more of its slots (it keeps 96 KiB to grow);
         # only the modules after it move (2.3 MB in the update by parts).
         if name == b'VIDEO.MOD' and have == 89 and len(data) + 0x18000 <= 87 * slot: slots = 87
+        # 2026-12-21 (ACCESO.MOD, the voice mode, 20 KB over): VIDEO.MOD gives one more slot (it keeps 31 KB to grow).
+        if name == b'VIDEO.MOD' and have in (87, 89) and len(data) + 0x6000 <= 86 * slot: slots = 86
         # 2026-12-13 (QBASIC.MOD, 290 KB, "espacio hay de sobras"): the last small modules give back the room they had to
         # grow (they keep 8 KiB at least); only they move, not VIDEO or VOZ, so the update by parts stays small.
         # 2026-12-13 (AGENDA.MOD after QBASIC): VOZ and WIFI give one slot each, QBASIC keeps 5 (37 KiB to grow).
         SHRINK = {b'GRABAR.MOD': 1, b'UTIL.MOD': 2, b'CUATRO.MOD': 1, b'PUERTOS.MOD': 1, b'PROCESOS.MOD': 1, b'REMOTO.MOD': 1,
                   b'VOZ.MOD': 8, b'WIFI.MOD': 4, b'QBASIC.MOD': 5,
                   # 2026-12-18 (the windows of Claude and Codex): AGENDA gives one slot (45 KiB to grow); only they move.
-                  b'AGENDA.MOD': 2, b'CLAUDE.MOD': 1}
-        if name in SHRINK and len(data) + (4096 if name in (b'CLAUDE.MOD', b'GRABAR.MOD') else 8192) <= SHRINK[name] * slot: slots = SHRINK[name]
+                  b'AGENDA.MOD': 2, b'CLAUDE.MOD': 1,
+                  # 2026-12-21 (ACCESO.MOD, the voice mode, after it): CODEX keeps one slot (8 KiB to grow).
+                  b'CODEX.MOD': 1,
+                  # 2026-12-22 (LIBRO.MOD, the book reader, 162 KB over): ACCESO keeps one slot, USB and AUDIO give one
+                  # each (29 and 23 KB left to grow); the modules from LINUX on move.
+                  b'ACCESO.MOD': 1, b'USB.MOD': 1, b'AUDIO.MOD': 1}
+        if name in SHRINK and len(data) + (4096 if name in (b'CLAUDE.MOD', b'GRABAR.MOD', b'CODEX.MOD') else 8192) <= SHRINK[name] * slot: slots = SHRINK[name]
         # 2026-12-11 (HOJA.MOD): the last module before the boot list is padded only to its sector, not to its slot
         # (the pack was 741 bytes over); when it grows only the boot list after it moves.
         if idx == len(entries) - 2 and entries[-1][0] == b'ARRANQUE':
             blob += data + bytes(-len(data) % 512); continue
+        if __import__("os").environ.get("HUECOS"): print("HUECO", name.decode(), len(data), slots, slots * slot - len(data), have)
         blob += data + bytes(slots * slot - len(data))
     # 2026-12-08 (HERRAM.MOD): the last entry, the boot list, is not padded to its slot; the pack was 512 bytes over.
     # stage2 reads just the sectors the header gives, so nothing else moves.
@@ -185,7 +196,7 @@ def slotted(entries, slot=65536, room=65536):
     return struct.pack('<QIII', parche.PACK_MAGIC, 64 + len(body), parche.fnv(body), len(entries)).ljust(64, b'\0') + body
 pack = slotted(mods)
 assert parche.parse(pack) == [(n, d) for n, d in mods]
-if len(pack) > 28671 * 512:
+if len(pack) > 28640 * 512:
     for n, d in mods: print(f'  {n.decode()}: {len(d)} bytes')
 # 2026-12-18: the update by parts goes in 16 KiB blocks and the key's block never travels: the pack ends before it.
 assert len(pack) <= 28640 * 512, f'el paquete entra en el bloque de la clave: {len(pack) - 28640 * 512} bytes de más'

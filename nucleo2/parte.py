@@ -12,6 +12,9 @@ modificacion"). The HP gets only the 16 KiB blocks of the system area that chang
   parte.py base FILE    sets out/instalado.img from a system image the HP is known to have
   parte.py datos LISTA  the same part, and the files of LISTA (lines ORIGIN=NAME) added to the data disk (2026-12-15)
 
+  parte.py portatil [instalado | datos LISTA]   the same for the laptop (2026-12-22): SystemAI_UEFI.img against
+                        out/instalado_portatil.img -> SystemAI_PARTES_PORTATIL.img; lenovo.py partes --portatil sends it
+
 The installer (web5/inst/inst.S, -DPARTS) first checks every block on the HP is the old one (or already the new
 one); if the HP is on another version it writes nothing."""
 import hashlib, shutil, struct, subprocess, sys, zipfile
@@ -24,6 +27,9 @@ BASE = R / 'out' / 'instalado.img'
 OUT = P / 'SystemAI_PARTES.img'
 INST = R.parent / 'web5' / 'inst'
 B = Path(r'C:\Users\User\herramientas_systemai\clang\llvm-mingw-20261006-ucrt-x86_64\bin')
+if sys.argv[1:2] == ['portatil']:
+    del sys.argv[1]
+    NEW, BASE, OUT = P / 'SystemAI_UEFI.img', R / 'out' / 'instalado_portatil.img', P / 'SystemAI_PARTES_PORTATIL.img'
 CHUNK = 32 * 512
 SYSTEM = 65536 * 512
 
@@ -92,6 +98,7 @@ def build(lista=None):
         sys.exit('No hay cambios: el HP ya tiene esta version')
     blocks = [i for i in blocks if i] + [i for i in blocks if not i]   # the boot sector last
     assert len(blocks) <= 2048
+    assert all((i + 1) * CHUNK <= 65535 * 512 for i in blocks), 'el bloque de la clave no viaja'
     head = (b'SAIPARTE' + struct.pack('<I', len(blocks))).ljust(512, b'\0')
     table = b''.join(struct.pack('<III', i, csum(old[i * CHUNK:(i + 1) * CHUNK]), csum(new[i * CHUNK:(i + 1) * CHUNK])) for i in blocks)
     table = table.ljust(63 * 512, b'\0')

@@ -12,9 +12,11 @@
 #include "../../include/pci.h"
 #include "../../include/disco.h"
 #include "../../include/audio.h"
+#include "../../include/micint.h"
+#include "../../include/paquete.h"
 #include "../../include/video.h"
 
-const char mod_ayuda[] = "audio [prueba | tocar NOMBRE.wav | parar | volumen N]  El sonido del sistema";
+const char mod_ayuda[] = "audio [prueba | tocar NOMBRE.wav | parar | volumen N | micro N | control | oir | grabar NOMBRE.wav S]  El sonido del sistema";
 
 static const struct Kapi *K;
 static struct Audio A;
@@ -146,8 +148,63 @@ static int path_to_dac(u32 cad, u32 nid, u32 depth, u32 stream) {
 }
 static u32 n_fg, n_w, n_pin, n_outpin, n_dc;
 static int digital_ok;
+/* ---- The input (2026-12-21): the best mic or line-in pin, and an ADC whose connections reach it ---- */
+static u32 in_cad, in_pin, in_adc, in_score, in_pc;
+static void unmute_in(u32 cad, u32 nid, u32 idx, u32 boost) {
+	u32 caps = param(cad, nid, 0x09);
+	if (!(caps & 2)) return;
+	u32 ac = param(cad, nid, 0x0d); if (!ac || ac == 0xffffffffu || !(caps & 8)) ac = param(cad, 1, 0x0d);
+	u32 off = ac & 0x7f, steps = (ac >> 8) & 0x7f, g = boost ? off + (steps - off) / 2 : off;
+	verb(cad, nid, 0x3, 0x7000 | idx << 8 | (g & 0x7f));
+}
+/* From an ADC (or what lies between) towards the pin: what is on the way is selected, powered and unmuted. */
+static int path_to_pin(u32 cad, u32 nid, u32 pin, u32 depth) {
+	if (nid == pin) return 1;
+	if (depth > 4) return 0;
+	u32 c[32]; u32 n = conns(cad, nid, c, 32), t = wtype(cad, nid);
+	for (u32 i = 0; i < n; i++) {
+		if (!path_to_pin(cad, c[i], pin, depth + 1)) continue;
+		verb(cad, nid, 0x705, 0);
+		if (t != 2 && n > 1) verb(cad, nid, 0x701, i);   /* a selector or the ADC itself: that input */
+		unmute_in(cad, nid, t == 2 ? i : 0, 0);
+		if (t != 2 && n > 1) unmute_in(cad, nid, i, 0);
+		return 1;
+	}
+	return 0;
+}
+static void find_input(u32 cad, u32 w0, u32 we) {
+	for (u32 w = w0; w < we; w++) {
+		if (wtype(cad, w) != 4) continue;
+		u32 pc = param(cad, w, 0x0c); if (!(pc & 0x20)) continue;   /* input capable */
+		u32 dc = verb(cad, w, 0xf1c, 0), conn = (dc >> 30) & 3, dev = (dc >> 20) & 15;
+		if (conn == 1) continue;
+		/* A mic jack first, then a built-in mic, then the line in. */
+		u32 score = dev == 0xa ? (conn == 0 ? 4 : 3) : dev == 8 ? 2 : 0;
+		if (score <= in_score) continue;
+		for (u32 a = w0; a < we; a++) {
+			if (wtype(cad, a) != 1) continue;
+			if (!path_to_pin(cad, a, w, 0)) continue;
+			in_cad = cad; in_pin = w; in_adc = a; in_score = score; in_pc = pc;
+			break;
+		}
+	}
+}
+static void input_start(void) {
+	if (!in_score) return;
+	u32 cad = in_cad, w = in_pin, a = in_adc;
+	path_to_pin(cad, a, w, 0);                                     /* the winner's way again: a later try may have changed it */
+	verb(cad, w, 0x705, 0); verb(cad, a, 0x705, 0);
+	u32 vref = in_score >= 3 ? (in_pc & 0x1000 ? 4 : in_pc & 0x200 ? 1 : 0) : 0;   /* mics are fed: 80 % or 50 % */
+	verb(cad, w, 0x707, 0x20 | vref);
+	unmute_in(cad, w, 0, in_score >= 3);                           /* the mic's own boost, half way */
+	verb(cad, a, 0x706, 2 << 4);                                   /* stream 2, channel 0 */
+	verb(cad, a, 0x2, 0x0011);                                     /* 48 kHz, 16 bits, 2 channels */
+	char *o = A.micro; u32 n = 0;
+	n = append(o, n, 48, in_score >= 3 ? "microfono " : "entrada de linea "); n = append(o, n, 48, "0x"); append_hex(o, n, 48, w, 2);
+	A.entrada = 1;
+}
 static int codec_start(void) {
-	n_fg = n_w = n_pin = n_outpin = n_dc = 0; ndac = 0;
+	n_fg = n_w = n_pin = n_outpin = n_dc = 0; ndac = 0; in_score = 0; A.entrada = 0;
 	u32 present = r16(0x0e), outs = 0; char *o = A.tarjeta; u32 on = 0;
 	on = append(o, on, 64, "Intel HDA "); on = append_hex(o, on, 64, cfg(bdf, 0) & 0xffff, 4); on = append(o, on, 64, ":"); on = append_hex(o, on, 64, cfg(bdf, 0) >> 16, 4);
 	for (u32 cad = 0; cad < 15; cad++) {
@@ -170,6 +227,7 @@ static int codec_start(void) {
 				unmute_out(cad, w);
 				outs++;
 			}
+			find_input(cad, (ws >> 16) & 0xff, ((ws >> 16) & 0xff) + (ws & 0xff));
 		}
 		on = append(o, on, 64, ", codec "); on = append_hex(o, on, 64, vid >> 16, 4); on = append(o, on, 64, ":"); on = append_hex(o, on, 64, vid & 0xffff, 4);
 	}
@@ -192,9 +250,88 @@ static int stream_start(void) {
 	last_lpib = 0; abs_read = abs_write = abs_zero = 0;
 	return 1;
 }
+/* ---- The input stream (2026-12-21): the first input stream descriptor, tag 2, over its own ring ---- */
+#define RING_IN 131072u
+#define CAP (16000u * 32)
+static u8 *ring_in; static volatile u64 *bdl_in; static u32 sd_in, last_in, listening;
+static short *cap; static volatile u64 cap_w, cap_r;
+static int acc, acc_n, peak, peak_n;
+/* The laptop's own microphone (MICAMD.MOD, 2026-12-22), used unless something is plugged in the jack. */
+static struct MicInt *MI; static u32 jack, mi_last, mi_skip; static int mi_dc;
+static void mi_name(void) { u32 n = append(A.micro, 0, 48, "microfono interno"); (void)n; }
+static int a_escuchar(u32 on) {
+	if (!A.listo || !A.entrada) return 0;
+	if (!on && listening == 2) { listening = 0; MI->encender(0); return 1; }
+	if (on && !listening && MI && !(jack && (in_pc & 4) && verb(in_cad, in_pin, 0xf09, 0) >> 31)) {
+		if (!cap && !(cap = K->alloc(CAP * 2 / 4096 + 1))) { fail("Sin memoria para el microfono"); return 0; }
+		if (!MI->encender(1)) { fail("El microfono interno no arranca"); return 0; }
+		mi_name(); A.enchufado = 1; mi_last = 0; mi_skip = 12800; acc = acc_n = peak = peak_n = 0; listening = 2; return 1;
+	}
+	if (!jack) return 0;
+	if (!on) { if (listening) { w8(sd_in, r8(sd_in) & ~2); listening = 0; } return 1; }
+	if (listening) return 1;
+	if (!ring_in) {
+		ring_in = K->alloc(RING_IN / 4096); bdl_in = K->alloc(1); if (!cap) cap = K->alloc(CAP * 2 / 4096 + 1);
+		if (!ring_in || !bdl_in || !cap || (u64)ring_in + RING_IN > 0x100000000ull || (u64)bdl_in >= 0x100000000ull) { fail("Sin memoria baja para el microfono"); ring_in = 0; return 0; }
+		for (u32 i = 0; i < 8; i++) { bdl_in[i * 2] = (u64)ring_in + i * (RING_IN / 8); bdl_in[i * 2 + 1] = RING_IN / 8; }
+	}
+	/* The jack's presence, when the pin can tell (bit 2 of its caps). */
+	A.enchufado = in_pc & 4 ? verb(in_cad, in_pin, 0xf09, 0) >> 31 : 2;
+	sd_in = 0x80;                                  /* input streams come first */
+	w8(sd_in, r8(sd_in) | 1); until(sd_in, 1, 1, 1); wait_ms(1); w8(sd_in, r8(sd_in) & ~1); until(sd_in, 1, 0, 1);
+	w32(sd_in + 0x08, RING_IN); w16(sd_in + 0x0c, 7); w16(sd_in + 0x12, 0x0011);
+	w32(sd_in + 0x18, (u32)(u64)bdl_in); w32(sd_in + 0x1c, 0);
+	w8(sd_in + 2, (u8)(2 << 4));                   /* stream tag 2, as the ADC was told */
+	last_in = 0; acc = acc_n = peak = peak_n = 0;
+	w8(sd_in, r8(sd_in) | 2);                      /* run */
+	listening = 1;
+	return 1;
+}
+/* 48 kHz stereo to 16 kHz mono: both channels and three samples averaged (speech has nothing above 8 kHz to fold). */
+static void hear(int v) {
+	v = v * (int)(A.vol_mic * A.vol_mic * 256 / 2500) / 256; if (v > 32767) v = 32767; if (v < -32767) v = -32767;
+	cap[cap_w % CAP] = (short)v; cap_w++;
+	int a = v < 0 ? -v : v; if (a > peak) peak = a;
+	if (++peak_n == 1600) { A.nivel = (u32)peak; peak = peak_n = 0; }
+}
+/* The laptop's: its first 0.8 s are the microphones waking up; then their constant offset out, and 8 times louder. */
+static void mi_tick(void) {
+	u32 p = MI->pos() & ~7u; if (p - mi_last > MI->bytes) mi_last = p - MI->bytes / 2;
+	while (mi_last != p) {
+		const volatile int *s = MI->anillo + mi_last % MI->bytes / 4; mi_last += 8;
+		acc += (s[0] >> 14) + (s[1] >> 14);
+		if (++acc_n < 3) continue;
+		int v = acc / 6; acc = acc_n = 0;            /* 4 times the 16-bit sample */
+		if (mi_skip) { mi_skip--; mi_dc = v * 256; continue; }
+		mi_dc += (v * 256 - mi_dc) / 24; v = (v - mi_dc / 256) * 2;   /* and the fan's rumble, under 100 Hz */
+		hear(v > 32767 ? 32767 : v < -32767 ? -32767 : v);
+	}
+}
+static void input_tick(void) {
+	if (listening == 2) { mi_tick(); return; }
+	u32 p = r32(sd_in + 4) % RING_IN; p &= ~3u;
+	while (last_in != p) {
+		const short *s = (const short *)(ring_in + last_in);
+		acc += s[0] + s[1]; acc_n++;
+		last_in = (last_in + 4) % RING_IN;
+		if (acc_n == 3) {
+			int v = acc / 6; acc = acc_n = 0;
+			hear(v);
+		}
+	}
+}
+static u32 a_oir(short *pcm, u32 max) {
+	if (!cap) return 0;
+	u64 w = cap_w;
+	if (w - cap_r > CAP - 1600) cap_r = w - (CAP - 1600);
+	u32 n = 0;
+	while (cap_r < w && n < max) pcm[n++] = cap[cap_r++ % CAP];
+	return n;
+}
 /* From the clock, every 2 ms: how far the card has played; what it played becomes silence. */
 static void tick(void) {
 	if (!A.listo) return;
+	if (listening) input_tick();
 	u32 p = r32(sd + 4) % RING;
 	u32 d = (p + RING - last_lpib) % RING; last_lpib = p; abs_read += d;
 	while (abs_zero < abs_read) { u32 at = (u32)(abs_zero % RING); u32 k = RING - at; if (k > abs_read - abs_zero) k = (u32)(abs_read - abs_zero); zero(ring + at, k); abs_zero += k; }
@@ -226,6 +363,20 @@ static u32 a_escribir(const short *pcm, u32 frames, u32 rate, u32 ch) {
 static u32 a_en_cola(void) { return abs_write > abs_read ? (u32)((abs_write - abs_read) / 4 * 1000 / RATE) : 0; }
 static void a_vaciar(void) { abs_write = abs_read; }
 static void a_volumen(u32 pct) { A.vol = pct > 100 ? 100 : pct; }
+static struct Disco *disco(void);
+static void a_volumen_mic(u32 pct) { A.vol_mic = pct > 100 ? 100 : pct; }
+u32 a_escuchando(void) { return listening; }
+#define AJUSTES "Sistema/sonido.txt"      /* altavoces=N and microfono=N, 0..100 */
+static int a_guardar(void) {
+	char t[64]; u32 n = append(t, 0, 64, "altavoces="); n = append_dec(t, n, 64, A.vol); n = append(t, n, 64, "\nmicrofono="); n = append_dec(t, n, 64, A.vol_mic); n = append(t, n, 64, "\n");
+	struct Disco *d = disco(); if (!d || !d->abrir()) return 0; int ok = d->escribir(AJUSTES, (const u8 *)t, n); d->cerrar(); return ok;
+}
+static void ajustes_leer(void) {
+	struct Disco *d = disco(); if (!d || !d->abrir()) return;
+	static u8 t[512]; u32 e = d->buscar(AJUSTES), n = e == DISCO_NADA || d->dir[e].bytes > 500 || !d->leer(d->dir[e].lba, t, 1) ? 0 : (u32)d->dir[e].bytes; d->cerrar();
+	for (u32 i = 0; i + 10 < n; i++) if (!i || t[i - 1] == '\n') { u32 j = i, v = 0; while (j < n && t[j] != '=') j++; if (++j >= n || t[j] < '0' || t[j] > '9') continue;
+		while (j < n && t[j] >= '0' && t[j] <= '9' && v < 1000) v = v * 10 + t[j++] - '0'; if (t[i] == 'a') a_volumen(v); else if (t[i] == 'm') a_volumen_mic(v); }
+}
 
 /* ---- WAV files in their own task ---- */
 static struct Disco *D;
@@ -310,19 +461,54 @@ static void tone(struct Audio *a) {
 
 static int start(void) {
 	if (A.magic == AUDIO_MAGIC) return A.listo;
-	zero(&A, sizeof A); A.magic = AUDIO_MAGIC; A.version = 1; A.vol = 80;
+	zero(&A, sizeof A); A.magic = AUDIO_MAGIC; A.version = 3; A.vol = 80; A.vol_mic = 50; A.volumen_mic = a_volumen_mic; A.guardar = a_guardar; ajustes_leer();
+	A.escuchar = a_escuchar; A.oir = a_oir;
 	A.escribir = a_escribir; A.en_cola = a_en_cola; A.vaciar = a_vaciar; A.volumen = a_volumen; A.tocar = a_tocar; A.parar = a_parar; A.sonando = a_sonando;
 	/* The speakers and headphones first, on any controller; HDMI only if there is nothing else. */
 	for (digital_ok = 0; digital_ok < 2 && !A.listo; digital_ok++)
 		for (u32 nth = 0; nth < 4 && !A.listo; nth++) {
 			if (!controller_start(nth)) break;
-			if (codec_start() && stream_start()) { A.listo = 1; A.error[0] = 0; K->timer_add(tick, 2); }
+			if (codec_start() && stream_start()) { A.listo = 1; A.error[0] = 0; input_start(); K->timer_add(tick, 2); }
 		}
+	jack = A.entrada;
+	if (A.listo && en_paquete(K, "MICAMD.MOD")) { K->run("micamd", "auto"); MI = (struct MicInt *)K->find("micro.interno"); if (MI && MI->magic != MICINT_MAGIC) MI = 0; if (MI) { A.entrada = 1; mi_name(); } }
 	K->publish("audio", (u64)&A);
 	K->keep();
 	return A.listo;
 }
-u64 reproductor(const struct Kapi *k);
+/* The microphone from the console (2026-12-21): what it found and how loud it hears for 5 s. */
+static void say(const char *t, u32 v) { char m[96]; u32 n = append(m, 0, 96, t); n = append_dec(m, n, 96, v); append(m, n, 96, "\n"); K->print(m); }
+static u64 oir_prueba(struct Audio *a) {
+	if (!a->entrada) { K->print("Microfono: no hay entrada en la tarjeta de sonido\n"); return 0; }
+	K->print("Microfono: "); K->print(a->micro); K->print("\n");
+	if (!a->escuchar(1)) { K->print("Microfono: "); K->print(a->error); K->print("\n"); return 0; }
+	say(a->enchufado == 2 ? "Enchufado: no se sabe " : "Enchufado: ", a->enchufado);
+	static short b[16000]; u32 total = 0;
+	for (u32 i = 0; i < 10; i++) { K->dormir(500); u32 n; while ((n = a->oir(b, 16000))) total += n; say("Nivel: ", a->nivel); }
+	a->escuchar(0); say("Muestras a 16 kHz en 5 s: ", total);
+	return 0;
+}
+/* S seconds from the microphone to a WAV of the data disk (16 kHz, mono). */
+static u64 grabar(struct Audio *a, const char *s) {
+	char name[96]; u32 n = 0; while (*s && *s != ' ' && n < 95) name[n++] = *s++; name[n] = 0; while (*s == ' ') s++;
+	u32 secs = 0; while (*s >= '0' && *s <= '9') secs = secs * 10 + (u32)(*s++ - '0');
+	if (!n || !secs || secs > 60) { K->print("Uso: audio grabar NOMBRE.wav SEGUNDOS (hasta 60)\n"); return 0; }
+	if (!a->entrada || !a->escuchar(1)) { K->print("Microfono: no disponible\n"); return 0; }
+	u32 want = secs * 16000, got = 0; u64 pages = (44 + want * 2) / 4096 + 1; u8 *f = K->alloc(pages);
+	if (!f) { a->escuchar(0); K->print("Sin memoria\n"); return 0; }
+	short *pcm = (short *)(f + 44); a->oir(pcm, want); got = 0;   /* what was heard before, out */
+	K->print("Grabando...\n");
+	while (got < want) { K->dormir(50); got += a->oir(pcm + got, want - got); }
+	a->escuchar(0);
+	static const u8 h[44] = {'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0x80,0x3e,0,0,0,0x7d,0,0,2,0,16,0,'d','a','t','a'};
+	for (u32 i = 0; i < 44; i++) f[i] = h[i];
+	u32 d = want * 2; f[40] = (u8)d; f[41] = (u8)(d >> 8); f[42] = (u8)(d >> 16); f[43] = (u8)(d >> 24);
+	d += 36; f[4] = (u8)d; f[5] = (u8)(d >> 8); f[6] = (u8)(d >> 16); f[7] = (u8)(d >> 24);
+	struct Disco *dk = disco(); int ok = dk && dk->abrir() && dk->escribir(name, f, 44 + (u64)want * 2); if (dk) dk->cerrar();
+	K->free(f, pages); K->print(ok ? "Grabado\n" : "No se pudo escribir en el disco\n");
+	return 0;
+}
+u64 reproductor(const struct Kapi *k); u64 control_sonido(const struct Kapi *k);
 static int word(const char **p, const char *w) { const char *s = *p; while (*w) if (*s++ != *w++) return 0; if (*s && *s != ' ') return 0; while (*s == ' ') s++; *p = s; return 1; }
 
 u64 mod_main(const struct Kapi *k, const char *args) {
@@ -332,12 +518,17 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	if (!a) { start(); a = &A; }
 	const char *s = args ? args : ""; while (*s == ' ') s++;
 	if (word(&s, "lama")) return reproductor(k);
+	if (word(&s, "control")) return control_sonido(k);
+	if (word(&s, "callado")) return 0;   /* started by another module over its own screen: no words */
 	if (!*s) { k->print(a->listo ? "Sonido: " : "Sonido: no disponible: "); k->print(a->listo ? a->tarjeta : a->error); k->print("\n"); return 0; }
 	if (!a->listo) { k->print("Sonido: no disponible: "); k->print(a->error); k->print("\n"); return 0; }
 	if (word(&s, "prueba")) { k->print("Sonido: tono de 440 Hz durante 2 s\n"); tone(a); return 0; }
 	if (word(&s, "tocar")) { if (!*s) { k->print("Uso: audio tocar NOMBRE.wav\n"); return 0; } if (a->tocar(s)) k->print("Sonando (audio parar lo detiene)\n"); else { k->print("Sonido: "); k->print(a->error); k->print("\n"); } return 0; }
 	if (word(&s, "parar")) { a->parar(); return 0; }
-	if (word(&s, "volumen")) { u32 v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + (u32)(*s++ - '0'); a->volumen(v); return 0; }
-	k->print("Uso: audio [prueba | tocar NOMBRE.wav | parar | volumen N]\n");
+	if (word(&s, "volumen")) { u32 v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + (u32)(*s++ - '0'); a->volumen(v); if (a->version >= 3) a->guardar(); return 0; }
+	if (word(&s, "micro")) { if (*s < '0' || *s > '9') { say("Volumen del microfono: ", a->vol_mic); return 0; } u32 v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + (u32)(*s++ - '0'); a->volumen_mic(v); a->guardar(); return 0; }
+	if (word(&s, "oir")) return oir_prueba(a);
+	if (word(&s, "grabar")) return grabar(a, s);
+	k->print("Uso: audio [prueba | tocar NOMBRE.wav | parar | volumen N | micro N | control | oir | grabar NOMBRE.wav S]\n");
 	return 0;
 }

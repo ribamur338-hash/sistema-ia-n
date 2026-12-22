@@ -406,6 +406,17 @@ static gboolean tick(gpointer d)
 	return 1;
 }
 
+/* The window white from the first moment (2026-12-20, the user's photo: the bar above and the desktop still behind). */
+static void screen_start(void)
+{
+	int f = open("/dev/fb0", O_RDWR);
+	struct fb_var_screeninfo v; struct fb_fix_screeninfo x;
+	if (f >= 0 && ioctl(f, FBIOGET_VSCREENINFO, &v) == 0 && ioctl(f, FBIOGET_FSCREENINFO, &x) == 0) {
+		fbw = v.xres; fbh = v.yres; fbbpp = v.bits_per_pixel; fbstride = x.line_length;
+		fb = mmap(0, x.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); if (fb == MAP_FAILED) fb = 0;
+	}
+	if (fb && fbbpp == 32) for (uint32_t y = 0; y < fbh; y++) memset(fb + y * fbstride, 0xFF, fbw * 4);
+}
 int main(int argc, char **argv)
 {
 	/* What WebKit needs here, set before its libraries start: bmalloc reads GIGACAGE_ENABLED before main, so the
@@ -414,23 +425,20 @@ int main(int argc, char **argv)
 		setenv("GIGACAGE_ENABLED", "0", 1); setenv("Malloc", "1", 1);   /* bmalloc fails on LINUX.MOD (InitializeWebProcess arrived invalid): the system malloc */ setenv("NO_AT_BRIDGE", "1", 1); setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1", 1);
 		setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1); setenv("GALLIUM_DRIVER", "llvmpipe", 1); setenv("HOME", "/wk", 1); setenv("LANG", "es_ES.UTF-8", 1); setenv("LANGUAGE", "es", 1);
 		if (argc > 1 && !strcmp(argv[1], "-d")) { setenv("WAYLAND_DEBUG", "1", 1); setenv("EGL_LOG_LEVEL", "debug", 1); setenv("G_MESSAGES_DEBUG", "all", 1); setenv("WEBKIT_DEBUG", "all", 1); }
-		execv("/wk2", argv);   /* 2026-12-16: wk2, as the data disk keeps the first wk */
+		screen_start();
+		execv("/wk3", argv);   /* 2026-12-20: wk3, as the data disk keeps the earlier ones */
 		fprintf(stderr, "[wk: execv falla]\n"); return 1;
 	}
 	if (argc > 1 && !strcmp(argv[1], "-d")) { argv++; argc--; }
 	const char *url = argc > 1 ? argv[1] : "https://es.wikipedia.org/";
-	int f = open("/dev/fb0", O_RDWR);
-	struct fb_var_screeninfo v; struct fb_fix_screeninfo x;
-	if (f >= 0 && ioctl(f, FBIOGET_VSCREENINFO, &v) == 0 && ioctl(f, FBIOGET_FSCREENINFO, &x) == 0) {
-		fbw = v.xres; fbh = v.yres; fbbpp = v.bits_per_pixel; fbstride = x.line_length;
-		fb = mmap(0, x.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); if (fb == MAP_FAILED) fb = 0;
-	}
+	screen_start();
 	if (!fbw) { fbw = 1280; fbh = 800; }
 	fprintf(stderr, "[wk: pantalla %ux%u %u bits]\n", fbw, fbh, fbbpp);
 	if (!wpe_loader_init("libWPEBackend-fdo-1.0.so.1")) { fprintf(stderr, "[wk: wpe_loader_init falla]\n"); return 1; }
 	if (!wpe_fdo_initialize_shm()) { fprintf(stderr, "[wk: wpe_fdo_initialize_shm falla]\n"); return 1; }
 	static const struct wpe_view_backend_exportable_fdo_client cl = { 0, 0, on_shm, 0, 0, 0 };
-	shadow = calloc((size_t)fbw * fbh, 4);
+	shadow = malloc((size_t)fbw * fbh * 4); if (shadow) memset(shadow, 0xFF, (size_t)fbw * fbh * 4);
+	loading = 1; set_shown(url);
 	exp_fdo = wpe_view_backend_exportable_fdo_create(&cl, 0, fbw - SB, fbh - BAR);
 	vb = wpe_view_backend_exportable_fdo_get_view_backend(exp_fdo);
 	WebKitWebView *view;

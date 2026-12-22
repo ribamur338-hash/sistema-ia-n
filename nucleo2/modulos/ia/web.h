@@ -249,17 +249,22 @@ static u32 q_hits(const u8 *t,u32 n,char w[Q_WORDS][Q_LEN],u32 count){
  return hits;
 }
 static u32 bits(u32 v){u32 n=0;while(v){n+=v&1;v>>=1;}return n;}
+/* Is this title just what was asked, no more and no less? "Historia de Espana" for "cuentame la historia de Espana", not
+ * "Real Academia de la Historia" (2026-12-22, on the laptop: the answer spoke of the Academy). */
+static int title_is(const u8 *t,u32 n,char w[Q_WORDS][Q_LEN],u32 count){char tw[Q_WORDS][Q_LEN];return q_words(t,n,tw)==count&&q_hits(t,n,w,count)==(1u<<count)-1;}
 struct Note {u32 at,len,head,score;};
 /* The best three paragraphs for the question, with where each came from, into o. */
 static u32 sab_notes(const char *q,char *o,u32 cap){
  if(!sab_load()||!S->sab_len)return 0;
  u8 uq[512];u32 un=line_utf8(q,(char *)uq,sizeof(uq));char w[Q_WORDS][Q_LEN];u32 count=q_words(uq,un,w);if(!count)return 0;
  struct Note best[3];for(u32 i=0;i<3;i++)best[i].score=0;
- u32 need=(count+1)/2,head=0,title_hits=0;const u8 *t=S->sab;u32 n=S->sab_len;
+ u32 need=(count+1)/2,head=0,title_hits=0,exact=0,intro=0;const u8 *t=S->sab;u32 n=S->sab_len;
  for(u32 i=0;i<n;){u32 e=i;while(e<n&&t[e]!='\n')e++;
-  if(t[i]==1){head=i;u32 tab=i;while(tab<e&&t[tab]!='\t')tab++;title_hits=q_hits(t+i+1,tab-i-1,w,count);}
+  if(t[i]==1){head=i;u32 tab=i;while(tab<e&&t[tab]!='\t')tab++;title_hits=q_hits(t+i+1,tab-i-1,w,count);exact=(u32)title_is(t+i+1,tab-i-1,w,count);intro=1;}
+  else if(t[i]=='=')intro=0;
   else if(e-i>=60&&t[i]!='='){u32 hits=q_hits(t+i,e-i,w,count);u32 both=bits(hits|title_hits);
-   if(hits&&both>=need){u32 score=bits(hits)*4+both*2;for(u32 b=0;b<3;b++)if(score>best[b].score){for(u32 m=2;m>b;m--)best[m]=best[m-1];best[b]=(struct Note){i,e-i,head,score};break;}}}
+   if(hits&&both>=need){u32 score=bits(hits)*4+both*2+exact*(intro?40:20);   /* the very article asked for, and its opening, first */
+   for(u32 b=0;b<3;b++)if(score>best[b].score){for(u32 m=2;m>b;m--)best[m]=best[m-1];best[b]=(struct Note){i,e-i,head,score};break;}}}
   i=e+1;}
  u32 k=0;
  for(u32 b=0;b<3&&best[b].score;b++){const u8 *h=t+best[b].head+1;u32 tab=0;while(h[tab]!='\t'&&h[tab]!='\n')tab++;u32 end=tab;while(h[end]!='\n')end++;
@@ -292,7 +297,9 @@ static u32 wiki_search(const char *lang,const u8 *uq,u32 un,struct Result *r,int
 static u32 wiki_learn(const u8 *uq,u32 un,u32 limit,char sources[][96],int *stop){
  const char *lang="es";struct Result r[WEB_RESULTS];u32 found=wiki_search(lang,uq,un,r,stop);
  if(!found&&!*stop){lang="en";found=wiki_search(lang,uq,un,r,stop);}
- if(*stop||!found)return 0;if(found>limit)found=limit;
+ if(*stop||!found)return 0;
+ {char w[Q_WORDS][Q_LEN];u32 count=q_words(uq,un,w);if(count)for(u32 i=1;i<found;i++)if(title_is(r[i].title,r[i].tn,w,count)){if(!title_is(r[0].title,r[0].tn,w,count)){struct Result x=r[0];r[0]=r[i];r[i]=x;}break;}}
+ if(found>limit)found=limit;
  u32 kept=0;
  for(u32 i=0;i<found;i++){
   char url[192];u32 k=fmt_s(url,0,"https://");k=fmt_s(url,k,lang);k=fmt_s(url,k,".wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts&explaintext=1&pageids=");k=fmt(url,k,r[i].id);url[k]=0;
@@ -319,7 +326,7 @@ static void cmd_investiga(const char *topic){
  text("Guardado en la carpeta IA/Investigado (");num(S->sab_len/1024);text(" KB en total)\n");
  if(any_loaded()){
   char q[300];u32 k=fmt_s(q,0,"Explica lo que has aprendido sobre ");u32 t=0;while(topic[t]&&k<280)q[k++]=topic[t++];q[k]=0;
-  S->m.pos=S->sys_pos;if(!S->loaded)S->mc.pos=S->code_sys;S->no_net=1;ask(q,TO_CONSOLE);S->no_net=0;
+  model_set_pos(&S->m,S->sys_pos);if(!S->loaded)model_set_pos(&S->mc,S->code_sys);S->no_net=1;ask(q,TO_CONSOLE);S->no_net=0;
  }else text("Sin modelo cargado: lo aprendido queda guardado para cuando lo haya\n");
  text("Fuentes:\n");for(u32 i=0;i<kept;i++){text("  ");text(sources[i]);put('\n');}
 }
@@ -447,6 +454,11 @@ static int web_lookup(const char *q,char *o,u32 cap){
  if(hw_asked(q))return 0;
  char w[Q_WORDS][Q_LEN];u32 count=q_words(uq,un,w);if(!count)return 0;
  u8 terms[Q_WORDS*Q_LEN];u32 tn=0;for(u32 i=0;i<count;i++){if(tn)terms[tn++]=' ';for(u32 j=0;w[i][j];j++)terms[tn++]=(u8)w[i][j];}
+ /* As it was typed, from the first word that counts to the last: "historia de Espa\303\261a" finds what "historia espana" does not. */
+ {u32 from=un,to=0;for(u32 i=0;i<un;){u32 k=0,step,a=i;char x[Q_LEN];while(i<un){u8 c=fold_at(uq+i,un-i,&step);if(!c)break;if(k<Q_LEN-1)x[k++]=(char)c;i+=step;}
+   x[k]=0;if(k>=4&&!q_common(x)){if(from==un)from=a;to=i;}while(i<un&&!fold_at(uq+i,un-i,&step))i+=step;}
+  u32 enc=0;for(u32 i=from;i<to;i++)enc+=uq[i]>=0x80?3:1;
+  if(to>from&&enc<=64&&to-from<=sizeof(terms)){tn=to-from;memcpy(terms,uq+from,tn);}}
  web_say("Buscando en Internet...");
  if(!sab_load()||!web_body())return 0;
  int stop=0;char sources[2][96];u32 kept=wiki_learn(terms,tn,2,sources,&stop);if(stop)return -1;

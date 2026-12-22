@@ -335,7 +335,7 @@ static u64 ventana(void) {
 		case 0x1033: orden_nueva(); charla_n = 0; pon_aviso("Conversaci\242n nueva: " NOMBRE " empieza de cero.", VERDE); break;
 		case 0x1032: habla: if (!C->key[0]) { pagina = 1; pon_aviso("Para hablar con " NOMBRE " hace falta la clave.", ROJO); } else enviar(); break;
 		case 0x1035: if (!C->key[0]) { pagina = 1; pon_aviso("Para hablar con " NOMBRE " hace falta la clave.", ROJO); } else if (manejar()) return 0; break;
-		case 0x1034: cerrar(); K->run("linux", "wk2 " URL_PAGOS); if (!abrir()) { modo = 0; return 1; } break;
+		case 0x1034: cerrar(); K->run("linux", "wk3 " URL_PAGOS); if (!abrir()) { modo = 0; return 1; } break;
 #ifdef CODEX
 		case 0x1036: cerrar(); K->run("imagenes", imagen); if (!abrir()) { modo = 0; return 1; } break;
 #endif

@@ -39,13 +39,13 @@ static volatile struct Teclas *tk;
 static u32 tk_tail;
 
 static const char lama_names[10][22] = {"IA", "Archivos", "Internet", "Aplicaciones", "Herramientas", "Configuraci\242n", "Red", "Multimedia", "Juegos", "Salir"};
-static const u8 lama_counts[10] = {7, 4, 12, 6, 2, 5, 7, 4, 5, 3};   /* 2026-12-11: loose options grouped in HERRAM.MOD windows; 2026-12-13: Agenda and QBASIC; 2026-12-18: Claude and Codex */
+static const u8 lama_counts[10] = {8, 4, 12, 7, 2, 5, 7, 4, 5, 3};   /* 2026-12-22: Lector de libros; 2026-12-11: loose options grouped in HERRAM.MOD windows; 2026-12-13: Agenda and QBASIC; 2026-12-18: Claude and Codex */
 static const u16 lama_edges[11] = {0, 34, 69, 111, 145, 175, 206, 236, 267, 298, 336};
 static const char lama_options[10][12][26] = {
-	{"Asistente", "Investigaci\242n", "Automatizaci\242n", "Voz", "Estado de la IA", "Claude", "Codex"},
+	{"Asistente", "Investigaci\242n", "Automatizaci\242n", "Voz", "Estado de la IA", "Claude", "Codex", "Entrenar con im\240genes"},
 	{"Explorar", "Organizar", "Buscar", "Almacenamiento"},
 	{"Buscar", "Navegar", "Navegador alternativo", "Marcadores", "Historial", "Descargas", "Correo web", "V\241deos", "Compras", "Mapas", "Servicios online", "Configuraci\242n"},
-	{"Programas", "Calculadora", "Editor de texto", "Hoja de c\240lculo", "Agenda", "QBASIC"},
+	{"Programas", "Calculadora", "Editor de texto", "Hoja de c\240lculo", "Agenda", "QBASIC", "Lector de libros"},
 	{"Consola", "Herramientas del sistema"},   /* 2026-12-08: the other tools went into HERRAM.MOD */
 	{"Sistema", "Dispositivos", "Personalizaci\242n", "Sonido", "Pantalla remota"},
 	{"Conexiones", "Dispositivos", "Seguridad", "Wi-Fi", "Tarjeta y estado", "Traza de red (mapa)", "Puertos (qui\202n entra)"},
@@ -54,17 +54,17 @@ static const char lama_options[10][12][26] = {
 	{"Volver a Inicio", "Reiniciar", "Apagar"}};
 /* The module each option calls, by its console word; "" = no module for it yet. */
 static const char lama_module[10][12][10] = {
-	{"ia", "ia", "ia", "herram", "herram", "claude", "codex"}, {"archivos", "archivos", "archivos", "herram"}, {"nav", "nav", "linux"}, {"sistema", "calc", "editor", "hoja", "agenda", "qbasic"},
-	{"", "herram"}, {"sistema", "sistema", "sistema", "herram", "remoto"},
+	{"ia", "ia", "ia", "herram", "herram", "claude", "codex", "ia"}, {"archivos", "archivos", "archivos", "herram"}, {"nav", "nav", "linux"}, {"sistema", "calc", "editor", "hoja", "agenda", "qbasic", "libro"},
+	{"", "herram"}, {"sistema", "sistema", "sistema", "audio", "remoto"},
 	{"red", "sistema", "sistema", "herram", "herram", "traza", "puertos"}, {"imagenes", "video", "audio", "herram"}, {"damas", "ajedrez", "cuatro", "bloques", "cartas"}, {"", "salir", "salir"}};
 /* What each option says to its module (SISTEMA.MOD has one page per option; IA and Salir, which of theirs).
  * An argument starting with '!' is for a module that only writes on the console (2026-11-28, "mas opciones
  * para las lamas"): the screen is cleared, the module runs, and a key or a click comes back to the lamas. */
 static const char lama_args[10][12][48] = {
-	{"ventana lama", "investigacion lama", "autonomo lama", "voz", "iaestado", "ventana", "ventana"},
-	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk2 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama"},
+	{"ventana lama", "investigacion lama", "autonomo lama", "voz", "iaestado", "ventana", "ventana", "entrenar"},
+	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk3 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama", "lama"},
 	{"", "lama"},
-	{"info", "dispositivos", "personalizar", "sonido", "!"},
+	{"info", "dispositivos", "personalizar", "control", "!"},
 	{"lama", "red", "seguridad", "wifi", "tarjeta", "lama", "lama"}, {"", "lama", "lama", "controles"}, {"lama", "lama", "lama", "lama", "lama"},
 	{"", "lama reiniciar", "lama apagar"}};
 
@@ -98,6 +98,13 @@ static void text(u32 x, u32 y, u32 width, const char *s, u32 f, u32 color) {
 	s = idioma_tr(K, s);   /* the language chosen with the flags of Inicio (include/idioma.h) */
 	const u8 *al;
 	while (*s) { const struct Glyph82 *g = fuente_letra(F, f, &s, &al); if (x + g->advance > end) break; glyph((int32_t)x, (int32_t)y, g, al, color); x += g->advance; }
+}
+/* Where "Esc consola" starts in the footer's "F1 Inicio | Esc consola", in any language: each half does what it says
+ * (user, 2026-12-22: a click on "F1 Inicio" went to the console). */
+static u32 foot_bar(void) {
+	const char *s = idioma_tr(K, "F1 Inicio | Esc consola"); const u8 *al; u32 x = W - 260;
+	while (*s && *s != '|') x += fuente_letra(F, 0, &s, &al)->advance;
+	return x;
 }
 static void fill(u32 x0, u32 y0, u32 x1, u32 y1, u32 color) { for (u32 y = y0; y < y1 && y < H; y++) for (u32 x = x0; x < x1 && x < W; x++) BB[y * W + x] = color; }
 static void flush(u32 x, u32 y, u32 w, u32 h) {
@@ -364,7 +371,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			if (down) {
 				pointer_hide();
 				/* The footer: Inicio on the left, Consola on the right (2026-11-27: both went to Inicio). */
-				if ((u32)y >= H * 94 / 100) { if ((u32)x < 200) act = 1; else if ((u32)x >= W - 260) act = 2;
+				if ((u32)y >= H * 94 / 100) { if ((u32)x < 200) act = 1; else if ((u32)x >= W - 260) act = (u32)x < foot_bar() ? 1 : 2;
 					else if (chip_n && (u32)x >= 210 && ((u32)x - 210) / chip_w < chip_n) { K->publish("lamas.f1", 0); { u32 id = chip_id[((u32)x - 210) / chip_w]; if (id >= 100) K->run(OWN[id - 100].word, OWN[id - 100].args); else mins()->volver(id); } if (lamas_again()) act = 1; seen = m->packets; buttons = m->buttons; x = m->x; y = m->y; }
 				}
 				else if ((u32)y < H * 85 / 100) for (u32 i = 0; i < 10; i++) if ((u32)x >= lama_left(i) && (u32)x < lama_left(i + 1)) {

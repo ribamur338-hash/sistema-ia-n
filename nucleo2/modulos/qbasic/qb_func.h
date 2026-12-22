@@ -104,7 +104,7 @@ static V builtin(int k) {
 	case K_LEN: {
 		expect('(');
 		/* a variable: its size in bytes (records, fixed strings, numbers) */
-		if (TK == TK_ID && !isconst[T[pc].v] && !(procof[T[pc].v] >= 0 && procs[procof[T[pc].v]].isfunc)) {
+		if (TK == TK_ID && !mas_here() && !isconst[T[pc].v] && !(procof[T[pc].v] >= 0 && procs[procof[T[pc].v]].isfunc)) {
 			int32_t save = pc; LV l; parse_lv(&l);
 			if (TK == ')') {
 				pc++;
@@ -128,7 +128,7 @@ static V builtin(int k) {
 	case K_INSTR: {
 		expect('(');
 		V a = eval(); int32_t start = 1; QS *h, *n;
-		if (a.t != T_STR) { start = (int32_t)fit(a.n, T_LNG); if (start < 1 || start > 32767) qerr(E_ILLEGAL); expect(','); h = eval_str(); }
+		if (a.t != T_STR) { start = (int32_t)fit(a.n, T_LNG); if (start < 1) qerr(E_ILLEGAL); expect(','); h = eval_str(); }
 		else h = a.s;
 		expect(','); n = eval_str(); expect(')');
 		int32_t pos = 0;
@@ -139,9 +139,9 @@ static V builtin(int k) {
 				if (j == n->len) { pos = i + 1; break; }
 			}
 		}
-		qfree(h); qfree(n); return vnum(pos, T_INT); }
+		qfree(h); qfree(n); return vnum(pos, pos > 32767 ? T_LNG : T_INT); }
 	case K_MIDS: {
-		expect('('); QS *s = eval_str(); expect(','); int32_t st = eval_lng(), len = 32767;
+		expect('('); QS *s = eval_str(); expect(','); int32_t st = eval_lng(), len = 0x7fffffff;
 		if (accept(',')) len = eval_lng();
 		expect(')');
 		if (st < 1 || len < 0) { qfree(s); qerr(E_ILLEGAL); }

@@ -24,5 +24,18 @@ struct Audio {
 	u32 (*sonando)(void);          /* 1 while a file plays */
 	u32 vol;                       /* the volume now, 0..100 */
 	u32 pos_ms, total_ms;          /* the file that plays: where it is, how long it is */
+	/* Version 2 (2026-12-21, the voice mode for a blind user): the microphone. The codec's ADC is joined to the mic
+	 * jack (or the line in) and an input stream fills a ring at 48 kHz; every 2 ms it becomes 16 kHz mono for oir(). */
+	u32 entrada;                   /* 1 = an input was found */
+	volatile u32 enchufado;        /* the jack says a plug is in (1), or it cannot tell (2); 0 = nothing plugged */
+	char micro[48];                /* "microfono 0x18" / "entrada de linea 0x1a" */
+	int (*escuchar)(u32 on);       /* the input stream on (1) or off (0); 1 = done */
+	u32 (*oir)(short *pcm, u32 max);   /* 16 kHz mono since the last call (the oldest are lost past 30 s) */
+	volatile u32 nivel;            /* the loudest sample of the last 100 ms, 0..32767 */
+	/* Version 3 (2026-12-22): the microphone's own volume, 0..100 (50 = as it comes, 100 = four times), and both kept
+	 * on the data disk (Sistema/sonido.txt) from one day to the next. */
+	volatile u32 vol_mic;
+	void (*volumen_mic)(u32 pct);
+	int (*guardar)(void);
 };
 #endif

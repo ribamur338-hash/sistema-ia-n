@@ -1,0 +1,139 @@
+# 20. Novedades: funciones de otros lenguajes
+
+Este QBASIC tiene, además de lo de siempre, funciones que traen otros
+lenguajes. Ninguna es palabra reservada: si su programa usa uno de estos
+nombres para una variable, una matriz, un SUB o una FUNCTION, manda el suyo.
+F1 sobre cualquiera de ellas la explica.
+
+También son nuevos:
+  - Nombres con punto (sala.uno, SUB nivel3.1) y variables como line$ o name$.
+  - Un texto puede tener más de 32767 caracteres: el límite es la memoria.
+  - Una línea acabada en  _  sigue en la siguiente.
+  - Un registro entero se copia con  a = b.
+
+# 21. Operadores y bucles nuevos
+
+  x += 3           lo mismo que x = x + 3; también -= *= /= \= ^=
+  a ANDALSO b      como AND, pero si a es falso no mira b
+  a ORELSE b       como OR, pero si a es verdadero no mira b
+  CONTINUE FOR     pasa a la vuelta siguiente (también CONTINUE DO y WHILE)
+  EXIT WHILE       sale de un WHILE
+  FOR EACH v IN a()   recorre una lista entera
+  TRUE, FALSE, PI  valen -1, 0 y 3.141592653589793
+
+Ejemplo:
+    DIM notas(1 TO 4)
+    FOR i = 1 TO 4: READ notas(i): NEXT
+    DATA 7, 3, 9, 5
+    FOR EACH n IN notas()
+        IF n < 5 THEN CONTINUE FOR
+        total += n
+        PRINT n;
+    NEXT
+    PRINT "suman"; total
+
+# 22. Textos: funciones nuevas
+
+  TRIM$(a$)              quita los espacios de los dos lados
+  REPLACE$(a$, b$, c$)   cambia todos los b$ por c$
+  REVERSE$(a$)           al revés
+  REPEAT$(a$, n)         lo repite n veces
+  LPAD$(a$, n[, r$])     lo alarga hasta n por la izquierda (con espacios o r$)
+  RPAD$(a$, n[, r$])     lo mismo por la derecha
+  CSTR$(n)               número a texto sin el espacio de STR$
+  FORMAT$(n, "#,###.##") el texto que escribiría PRINT USING
+  BIN$(n[, cifras])      en binario
+  COUNT(a$, b$)          cuántas veces está b$
+  INSTRREV(a$, b$)       posición del último b$ (0 = no está)
+  STARTSWITH(a$, b$), ENDSWITH(a$, b$)   ¿empieza, acaba así?
+  ISNUMERIC(a$)          ¿es un número?
+
+Ejemplo:
+    a$ = "  los gatos y los perros  "
+    PRINT TRIM$(a$); "."
+    PRINT REPLACE$(TRIM$(a$), "los", "unos")
+    PRINT COUNT(a$, "los"); INSTRREV(a$, "los")
+    PRINT LPAD$(7, 3, "0"); " "; FORMAT$(12345.6, "##,###.##")
+    IF ISNUMERIC("12.5") THEN PRINT "es un número"
+
+# 23. Listas: ordenar, partir y buscar
+
+  SORT a()               ordena de menor a mayor
+  SORT a(), DESC         de mayor a menor
+  SORT a(), b$()         ordena a() y mueve b$() igual
+  SHUFFLE a()            la mezcla al azar
+  SUM(a()), AVG(a())     suma y media
+  MIN(a()), MAX(a())     menor y mayor; también MIN(3, x, y)
+  INDEXOF(a(), v)        en qué sitio está v (uno menos que el primero si no)
+  SPLIT(t$, sep$, a$())  parte el texto en a$(1), a$(2)... y dice cuántos
+  JOIN$(a$(), sep$)      los une en un texto
+
+Las listas de SPLIT, READLINES y DICKEYS no hace falta declararlas: se hacen
+del tamaño justo.
+
+Ejemplo:
+    n = SPLIT("pera,uva,higo", ",", f$())
+    SORT f$()
+    FOR i = 1 TO n
+        PRINT i; f$(i)
+    NEXT
+    PRINT JOIN$(f$(), " y ")
+    PRINT "uva está en"; INDEXOF(f$(), "uva")
+
+# 24. Diccionarios
+
+Guardan valores con un nombre (clave) en vez de con un número.
+
+  DICSET d$, clave$, valor       guarda (o cambia) un valor
+  DICGET(d$, clave$[, si_no])    el valor como número
+  DICGET$(d$, clave$[, si_no$])  el valor como texto
+  DICHAS(d$, clave$)             ¿está?
+  DICCOUNT(d$)                   cuántos hay
+  DICKEYS(d$, a$())              pone las claves en a$() y dice cuántas
+  DICDEL d$[, clave$]            quita una clave, o todas
+
+Ejemplo:
+    DICSET "edad", "Ana", 30
+    DICSET "edad", "Luis", 25
+    FOR i = 1 TO DICKEYS("edad", k$())
+        PRINT k$(i); DICGET("edad", k$(i))
+    NEXT
+    PRINT "Eva:"; DICGET("edad", "Eva", -1)
+
+# 25. Números: funciones nuevas
+
+  ROUND(n[, d])          redondea a d decimales (2.5 da 3)
+  CEIL(n), FLOOR(n)      al entero de arriba, al de abajo
+  CLAMP(n, a, b)         n, pero sin salirse de a y b
+  GCD(a, b), LCM(a, b)   máximo común divisor, mínimo común múltiplo
+  RANDINT(a, b)          entero al azar entre a y b, los dos incluidos
+  LOG10(n), LOG2(n), HYPOT(x, y)
+  ATAN2(y, x), ASIN(n), ACOS(n)   en radianes
+  DEG(r), RAD(g)         radianes a grados, grados a radianes
+  IIF(cond, a, b)        a si se cumple, b si no (también con textos)
+
+Ejemplo:
+    PRINT ROUND(3.14159, 2); CEIL(1.2); CLAMP(15, 1, 10)
+    PRINT GCD(12, 18); HYPOT(3, 4); DEG(PI)
+    RANDOMIZE TIMER
+    d = RANDINT(1, 6)
+    PRINT IIF(d > 0 AND d < 7, "dado correcto", "mal")
+
+# 26. Archivos de una vez, fecha y hora
+
+  WRITEFILE nombre$, texto$    escribe el archivo entero (si existía, lo cambia)
+  READFILE$(nombre$)           lo lee entero
+  READLINES(nombre$, a$())     pone cada línea en a$() y dice cuántas hay
+  FILEEXISTS(nombre$)          ¿existe?
+  DATEISO$                     la fecha de hoy, como 2026-12-20
+  MILLIS                       milisegundos, para medir tiempos
+
+Ejemplo:
+    fin$ = CHR$(13) + CHR$(10)
+    WRITEFILE "LISTA.TXT", "pan" + fin$ + "leche" + fin$
+    IF FILEEXISTS("LISTA.TXT") THEN
+        FOR i = 1 TO READLINES("LISTA.TXT", l$())
+            PRINT i; l$(i)
+        NEXT
+    END IF
+    PRINT LEN(DATEISO$)

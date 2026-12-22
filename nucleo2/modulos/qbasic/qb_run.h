@@ -86,8 +86,12 @@ static void other_program(int op) {
 }
 static void clear_all(void) {
 	for (int32_t i = 0; i < nnames; i++) {
-		if (G.vars[i]) { var_free(G.vars[i]); G.vars[i] = 0; }
-		if (G.arrs[i] && G.arrs[i]->owned) { arr_free(G.arrs[i]); qfree(G.arrs[i]); G.arrs[i] = 0; }
+		if (G.vars[i]) {            /* what was declared keeps its type (2026-12-20: COMMON x AS STRING, then CLEAR) */
+			Var *v = G.vars[i]; int t = v->t, rt = v->rt, fix = v->fix; G.vars[i] = 0;
+			if (v->byref) t = default_type(i);
+			var_free(v); if (t != default_type(i)) G.vars[i] = var_new(t, rt, fix);
+		}
+		if (G.arrs[i] && G.arrs[i]->owned && G.arrs[i]->cnt) { arr_free(G.arrs[i]); arr_alloc(G.arrs[i]); }      /* empty, but there */
 	}
 	files_close_all(); nfor = 0; ngos = 0; while (nsel) vfree(&selv[--nsel]); data_next = 0;
 }
@@ -124,6 +128,7 @@ static void stmt_locate(void) {
 static void exec_stmt(void) {
 	int k = TK;
 	if (k == TK_ID) {
+		if (mas_any && xof[T[pc].b] && mas_stmt()) return;
 		int32_t pi = procof[T[pc].v];
 		if (pi >= 0 && !procs[pi].isfunc && T[pc + 1].k != '=') { pc++; call_proc(&procs[pi], 0); return; }
 		stmt_assign(); return;
@@ -158,7 +163,9 @@ static void exec_stmt(void) {
 		if (TK == K_WHILE || TK == K_UNTIL) { int u = TK == K_UNTIL; pc++; int c = cond_true(); if (u ? c : !c) return; }
 		go_to(jmp[stmt_pc]); return;
 	case K_EXIT:
+		if (TK == K_FOR || TK == K_DO || TK == K_WHILE) sel_drop(jend[stmt_pc]);   /* 2026-12-20: they stayed open, and 64 gave an error */
 		switch (TK) {
+		case K_WHILE: pc = jmp[stmt_pc]; return;
 		case K_FOR: { int idx = nfor - 1; if (idx < 0 || fors[idx].f != F) qerr(E_NEXT_SIN_FOR); nfor = idx; pc = jmp[stmt_pc]; if (TK == ',') { pc++; do_next(); } return; }
 		case K_DO: pc = jmp[stmt_pc]; to_stmt_end(); return;
 		case K_SUB: case K_FUNCTION: case K_DEF: pc++; returning = 1; return;
@@ -311,6 +318,7 @@ static void reset_all(void) {
 	mset(&S, 0, sizeof S); khead = ktail = 0; pr_file = 0;
 	mset(&trap_timer, 0, sizeof trap_timer); mset(trap_key, 0, sizeof trap_key);
 	trap_timer.target = -1; for (int i = 0; i < 32; i++) trap_key[i].target = -1;
+	xof = 0; mas_any = 0; dics = 0; pr_cap = 0;
 	any_trap = 0; firing = 0; steps = 0; timer_set = 0; qb_message[0] = 0; err_code = 0;
 }
 static void files_reset(void); static void snd_reset(void); static void gfx_reset(void);
@@ -331,6 +339,7 @@ int qb_run(const struct QbHost *host, const char *source, uint32_t bytes) {
 		procof = qalloc(sizeof(int32_t) * (uint64_t)nnames); for (int32_t i = 0; i < nnames; i++) procof[i] = -1;
 		gshared = qalloc((uint64_t)nnames); isconst = qalloc((uint64_t)nnames); consts = qalloc(sizeof(V) * (uint64_t)nnames);
 		frame_init(&G); F = &G;
+		mas_names();
 		structure();
 		scr_mode(0, 80); scr_show(1);
 		pc = 0; stmt_pc = 0;

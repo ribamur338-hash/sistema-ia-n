@@ -8,6 +8,7 @@ Same layout as DISCO.MOD: superblock at LBA 65536, directory at +8, files from +
 import struct, sys
 from pathlib import Path
 DATA = 65536
+if sys.argv[-1][:1] == '@': sys.argv[-1:] = [x for x in open(sys.argv[-1][1:]).read().split('\n') if x.strip()]   # lista en un archivo
 system, out, gib = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
 sectors = gib * (1 << 30) // 512
 img = bytearray(system.read_bytes())

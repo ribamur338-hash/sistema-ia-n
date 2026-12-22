@@ -135,11 +135,27 @@ static void smp_start(void){
  if(!ok)text("IA: el APIC no entrego la orden de arranque\n");
  text("IA: ");num(s->threads);text(s->threads==1?" nucleo":" nucleos");if(cores>n){text(" (");num(cores);text(" respondieron)");}put('\n');
 }
+/* On the laptop, at most half of the processor (user, 2026-12-22: "limitar su uso de cpu como maximo el 50%"): for each stretch the
+ * engine works, all its cores rest as long (the woken ones in MWAIT, this one asleep: the others run). Counted here,
+ * where all the engine's work goes through; the short serial pieces between two steps count too. */
+#define IA_CPU_MAX 50   /* per cent */
+static u64 cap_last;static int64_t cap_debt;static u32 cap_on;
+static void cap_work(int end){
+ u64 now=tsc(),ms=S->tsc_hz/1000,d=now-cap_last;cap_last=now;if(!ms)return;
+ if(d>=20*ms&&!end)cap_on=K->find("bateria")!=0;   /* asked again after each wait */
+ if(!cap_on)return;
+ if(end||d<20*ms)cap_debt+=(int64_t)(d*(100-IA_CPU_MAX)/IA_CPU_MAX);   /* a longer gap was a wait, not work */
+ if(!end||cap_debt<(int64_t)(10*ms))return;
+ u64 t=(u64)cap_debt/ms;LET_IN(K->dormir(t));
+ cap_last=tsc();cap_debt-=(int64_t)(cap_last-now);if(cap_debt<-(int64_t)(20*ms))cap_debt=-(int64_t)(20*ms);
+}
 /* The engine's parallel step: core 0 is this one, the rest are woken by bumping gen. */
 static void pal_parallel(void (*fn)(void *,u32,u32),void *arg){
  struct Smp *s=SMP;u32 n=s->magic==SMP_MAGIC?s->threads:1;{u32 t=S->cur&&S->cur->threads?S->cur->threads:S->m.threads;if(n>t)n=t;}
- if(n<=1){fn(arg,0,1);return;}
+ cap_work(0);
+ if(n<=1){fn(arg,0,1);cap_work(1);return;}
  s->fn=fn;s->arg=arg;s->jobn=n;s->left=n-1;__atomic_add_fetch(&s->gen,1,__ATOMIC_SEQ_CST);
  fn(arg,0,n);while(__atomic_load_n(&s->left,__ATOMIC_SEQ_CST))__asm__ volatile("pause");
+ cap_work(1);
 }
 #endif

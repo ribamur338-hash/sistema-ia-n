@@ -1,0 +1,4 @@
+-mavx2
+-mfma
+-mf16c
+-Os

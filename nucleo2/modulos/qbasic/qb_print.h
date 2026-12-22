@@ -7,7 +7,13 @@
 static void file_put(int n, const char *s, int len);   /* qb_file.h */
 static int file_col(int n); static int file_width(int n);
 static int pr_file;
+struct Cap { char *d; int32_t n, room; };
+static struct Cap *pr_cap;             /* FORMAT$: what would be printed goes here */
 static void pr_out(const char *s, int n) {
+	if (pr_cap) {
+		if (pr_cap->n + n > pr_cap->room) { int32_t z = (pr_cap->n + n) * 2 + 64; char *t = qalloc((uint64_t)z); if (pr_cap->d) { mcpy(t, pr_cap->d, (uint64_t)pr_cap->n); qfree(pr_cap->d); } pr_cap->d = t; pr_cap->room = z; }
+		mcpy(pr_cap->d + pr_cap->n, s, (uint64_t)n); pr_cap->n += n; return;
+	}
 	if (pr_file) { file_put(pr_file, s, n); return; }
 	for (int i = 0; i < n; i++) scr_char((uint8_t)s[i]);
 }

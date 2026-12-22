@@ -281,6 +281,10 @@ static void w_ask(char *q){
 }
 enum {WIN_CONSOLE,WIN_LAMA,WIN_INICIO};
 static void after_launch(void); /* ia/herramientas.h */
+/* The voice mode (2026-12-21, include/acceso.h): what a blind user says while the bubble is open on Inicio. A question
+ * goes to the AI like one typed; "adiós" closes the bubble. ACCESO.MOD does the system's orders itself. */
+#include "../../include/acceso.h"
+static struct Acceso *w_acceso(void){struct Acceso *a=0;LET_IN(a=(struct Acceso *)K->find("acceso"));return a&&a->magic==ACCESO_MAGIC?a:0;}
 static void win_run(u32 from){
  if(!w_memory()){text("IA: sin pantalla grafica o sin memoria\n");return;}
  S->silent=1;S->wbig=0;S->whide=0;S->wstat[0]=0;u32 back=from==WIN_LAMA&&w_guardada;w_lama=from==WIN_LAMA;w_guardada=0;LET_IN(K->publish("ia.minimizada",0));if(!back)S->wlen=0;S->wscroll=0;S->last_gen=S->last_read=0;
@@ -300,6 +304,9 @@ static void win_run(u32 from){
   if(S->after[0])break;
   (void)seen;
   int leave=w_mouse();
+  if(S->wmode){struct Acceso *ac=w_acceso();
+   if(ac&&ac->cerrar){ac->cerrar=0;leave=1;}
+   else if(ac&&ac->nuevo&&any_loaded()){u32 k=0;for(;k<200&&ac->pregunta[k];k++)q[k]=ac->pregunta[k];q[k]=0;ac->nuevo=0;S->wscroll=0;w_ask(q);n=0;q[0]=0;scan_drop();continue;}}
   for(int kk;(kk=scan_next())>=0;){
    u8 k=(u8)kk;
    if(k==0x2a||k==0x36){shift=1;continue;}if(k==0xaa||k==0xb6){shift=0;continue;}if(k>=0x80||k==0xe0)continue;

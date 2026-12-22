@@ -10,8 +10,8 @@ DST = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else SRC.parent / f'Sistema
 TEXTO = {'.c', '.h', '.S', '.s', '.py', '.sh', '.ps1', '.ld', '.md', '.txt', '.js', '.html', '.css', '.idl', '.cpp',
          '.hpp', '.y', '.l', '.inc', '.bnd', '.mk', '.json', '.cfg', '.lds'}
 NOMBRES = {'Makefile', 'LICENSE', 'COPYING', 'README', 'LEEME'}
-FUERA_DIR = re.compile(r'(^|/)(guardado_[^/]*|out|copias|obj|__pycache__|\.git|pruebas_qemu|tmp|registros)(/|$)')
-FUERA_ARCH = {'clave.bin', 'clave.txt'}
+FUERA_DIR = re.compile(r'(^|/)(python_disco|linux/prueba|out_perfil|vision/(tanda1|tanda1_bajada|ref|pruebas)|libro/pruebas|oido/pruebas|salida_frases|programas_libres|biblioteca_programacion/salida|guardado_[^/]*|out|copias|obj|__pycache__|\.git|pruebas_qemu|tmp|registros)(/|$)')
+FUERA_ARCH = {'clave.bin', 'clave_portatil.bin', 'clave.txt'}
 # Código de otros: se copia tal cual, con su licencia (ver TERCEROS.md)
 TERCEROS = ('web5/js/red/', 'web5/js/descargas/', 'linux/libs/', 'linux/ns_gen/', 'linux/ns_host/', 'linux/tcc_disco/')
 MARCA = re.compile(rb'SPDX-License|Copyright \([cC]\)|Copyright [0-9]|Permission is hereby granted|GNU (Lesser )?General Public|'
@@ -41,6 +41,7 @@ def con_aviso(rel, data):
     return None
 K = SRC / 'web5' / 'servicio' / 'clave.bin'
 CLAVE = K.read_bytes() if K.exists() else b''
+K2 = K.with_name('clave_portatil.bin'); CLAVE2 = K2.read_bytes() if K2.exists() else b''
 if DST.exists():
     sys.exit(f'Ya existe {DST}: bórralo o muévelo antes')
 cuenta = collections.Counter(); avisos = terceros = 0; grandes = []
@@ -58,6 +59,7 @@ for root, dirs, files in os.walk(SRC):
         if ext not in TEXTO and f not in NOMBRES: continue
         data = (SRC / rel).read_bytes()
         if b'\0' in data[:4096]: continue                       # binario con extensión de texto
+        if CLAVE2 and (CLAVE2 in data or CLAVE2.hex().encode() in data.lower()): sys.exit('clave del portátil en ' + rel)
         if CLAVE and (CLAVE in data or CLAVE.hex().encode() in data.lower()): sys.exit('clave en ' + rel)
         ajeno = rel.startswith(TERCEROS) or MARCA.search(data[:3000])
         if ajeno: terceros += 1

@@ -43,6 +43,7 @@ static int tools_wanted(const char *q){
 /* 1: the list as it was before consultar_manual, whose reading may be the one kept on the disk (sys_ready). */
 static u32 tools_old;
 static u32 tools_block(char *o,u32 k){
+ if(S->cur->q35)k=fmt_s(o,k,"# Tools\n\nYou have access to the following functions:\n\n<tools>\n");else
  k=fmt_s(o,k,"# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
  k=fmt_s(o,k,"{\"type\":\"function\",\"function\":{\"name\":\"calcular\",\"description\":\"Calcula una expresion aritmetica exacta: + - * / ^ ( ) %, raiz(x)\",\"parameters\":{\"type\":\"object\",\"properties\":{\"expresion\":{\"type\":\"string\"}},\"required\":[\"expresion\"]}}}\n");
  k=fmt_s(o,k,"{\"type\":\"function\",\"function\":{\"name\":\"guardar_documento\",\"description\":\"Guarda un texto como documento nuevo del editor de texto\",\"parameters\":{\"type\":\"object\",\"properties\":{\"nombre\":{\"type\":\"string\"},\"texto\":{\"type\":\"string\"}},\"required\":[\"nombre\",\"texto\"]}}}\n");
@@ -58,8 +59,25 @@ static u32 tools_block(char *o,u32 k){
  k=fmt_s(o,k,"{\"type\":\"function\",\"function\":{\"name\":\"ejecutar_javascript\",\"description\":\"Ejecuta codigo JavaScript en este ordenador y devuelve lo que escribe con console.log y los errores. Hasta 1 segundo por ejecucion.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"codigo\":{\"type\":\"string\"}},\"required\":[\"codigo\"]}}}\n");
  /* Only the programmer's list: the other model's, kept on the disk, stays as it was. */
  if(S->cur==&S->mc&&!tools_old)k=fmt_s(o,k,"{\"type\":\"function\",\"function\":{\"name\":\"consultar_manual\",\"description\":\"Ficha tecnica de firmware, hardware, formatos y protocolos: BIOS, UEFI, ACPI, PCI, APIC, GDT, IDT, MSR, AHCI, NVMe, xHCI, HDA, ELF, GPT, TCP, TLS... Usala antes de dar registros o posiciones de memoria\",\"parameters\":{\"type\":\"object\",\"properties\":{\"tema\":{\"type\":\"string\"}},\"required\":[\"tema\"]}}}\n");
+ if(S->cur->q35)k=fmt_s(o,k,"</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>");else
  k=fmt_s(o,k,"</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>\n\n");
  return k;
+}
+/* Qwen3.5 writes a call as <function=NAME><parameter=P>value</parameter>...</function> (2026-12-21): it becomes the
+ * {"name":..,"arguments":{..}} the tools read. Values are strings, without the line breaks around them. */
+static int same_n(const char *a,const char *b,u32 n);
+static u32 xml_call(u8 *b,u32 n){
+ static u8 o[TOOL_CALL_BYTES];u32 k=0,i=0;const u32 cap=TOOL_CALL_BYTES-8;
+ #define XC_HAS(s) (i+sizeof(s)-1<=n&&same_n((const char *)b+i,s,sizeof(s)-1))
+ while(i<n&&!XC_HAS("<function="))i++;if(i>=n)return n;i+=10;
+ k=fmt_s((char *)o,0,"{\"name\": \"");while(i<n&&b[i]!='>'&&k<cap)o[k++]=b[i++];i++;k=fmt_s((char *)o,k,"\", \"arguments\": {");int first=1;
+ for(;;){while(i<n&&!XC_HAS("<parameter=")&&!XC_HAS("</function>"))i++;if(i>=n||XC_HAS("</function>"))break;i+=11;
+  if(k+8>cap)break;if(!first)o[k++]=',';first=0;o[k++]='"';while(i<n&&b[i]!='>'&&k<cap)o[k++]=b[i++];i++;k=fmt_s((char *)o,k,"\": \"");
+  u32 a=i;while(i<n&&!XC_HAS("</parameter>"))i++;u32 e=i;if(a<e&&b[a]=='\n')a++;if(e>a&&b[e-1]=='\n')e--;
+  for(u32 j=a;j<e&&k+7<cap;j++){u8 c=b[j];if(c=='"'||c=='\\'){o[k++]='\\';o[k++]=c;}else if(c=='\n'){o[k++]='\\';o[k++]='n';}else if(c=='\t'){o[k++]='\\';o[k++]='t';}else if(c=='\r'){}else if(c<32)o[k++]=' ';else o[k++]=c;}
+  o[k++]='"';if(i<n)i+=12;}
+ #undef XC_HAS
+ k=fmt_s((char *)o,k,"}}");memcpy(b,o,k);return k;
 }
 /* ---- calcular: doubles, which the AI module may use ---- */
 struct Cx {const char *p;int err;};
