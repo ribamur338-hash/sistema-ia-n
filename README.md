@@ -1,3 +1,5 @@
+**Español** · [English](README.en.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
+
 # Sistema IA Ñ 1.0
 
 Sistema operativo propio para PC x86-64: núcleo en ensamblador, módulos en C e inteligencia artificial integrada.

@@ -70,7 +70,7 @@ for root, dirs, files in os.walk(SRC):
         out = DST / rel; out.parent.mkdir(parents=True, exist_ok=True); out.write_bytes(data)
         cuenta[rel.split('/')[0]] += len(data)
         if len(data) > 1 << 20: grandes.append((len(data), rel))
-for f in ('LICENSE', 'AUTORES.md', 'TERCEROS.md', 'README.md', 'VERSION'):
+for f in ('LICENSE', 'AUTORES.md', 'TERCEROS.md', 'README.md', 'README.en.md', 'README.fr.md', 'README.de.md', 'VERSION'):
     shutil.copy(L / f, DST / f)
 shutil.copytree(L / 'capturas', DST / 'capturas')
 print(f'Archivos con aviso: {avisos}; de terceros sin tocar: {terceros}')
