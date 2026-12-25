@@ -13,5 +13,6 @@ struct Bateria {
 	volatile u32 queda, maxima, diseno;   /* mAh */
 	volatile u32 corriente, voltios;      /* mA, mV */
 	volatile u32 minutos;              /* left at this pace, unplugged; 0 = not known */
+	volatile u32 probar;               /* version 2: 1 = give the low battery alarm once, to hear it ("bateria prueba") */
 };
 #endif

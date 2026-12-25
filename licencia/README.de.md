@@ -15,6 +15,7 @@ Das System selbst ist auf Spanisch geschrieben. Seine Bildschirme lassen sich mi
 - **Lautstärke:** Lautsprecher mit Regler auf dem Startbildschirm und am Fuß der Lamas. Ein Klick auf den Lautsprecher schaltet den Ton aus, ein weiterer wieder ein. In der Konsole `volumen N`.
 - **Temperatur:** neues Fenster unter Herramientas (Werkzeuge) mit Minimum, Maximum und den letzten 10 Minuten. In der Konsole `termico`.
 - **Bildschirmschoner:** eine Uhr auf Schwarz, die nach 5 Minuten ohne Benutzung den Platz wechselt, ohne die Programme anzuhalten. In der Konsole `pantalla`.
+- **Akku (getestetes Notebook):** Warnung mit Pieptönen und Hinweis bei 20 %, ab 10 % alle 2 Minuten, bis das Ladegerät angeschlossen ist. In der Konsole `bateria prueba`.
 - **Sprache:** Das Sprachprogramm und die KI hören jeweils auf ihren Namen, Tomás und Lucía. Wird noch getestet.
 - **KI, die Bilder sieht:** Sie übt selbstständig, indem sie ihre Beschreibungen mit richtigen vergleicht, und probiert eigene Regeln aus, um besser zu werden. Wird noch getestet.
 - **Programmier-KI:** Stufe 14 der QBASIC-Übungen; sie merkt sich über Neustarts hinweg, welche sie nicht gelöst hat.

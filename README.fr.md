@@ -15,6 +15,7 @@ Le système est écrit en espagnol. Ses écrans peuvent passer en anglais, fran�
 - **Volume :** un haut-parleur avec une barre sur l'écran d'accueil et au pied des lamas. Un clic sur le haut-parleur coupe le son, un autre le rétablit. Dans la console, `volumen N`.
 - **Température :** nouvelle fenêtre dans Herramientas (Outils), avec le minimum, le maximum et les 10 dernières minutes. Dans la console, `termico`.
 - **Économiseur d'écran :** une horloge sur fond noir qui change de place après 5 minutes sans utilisation, sans arrêter les programmes. Dans la console, `pantalla`.
+- **Batterie (portable testé) :** avertissement avec bips et message à 20 %, puis toutes les 2 minutes à partir de 10 %, jusqu'au branchement. Dans la console, `bateria prueba`.
 - **Voix :** le programme vocal et l'IA répondent chacun à leur nom, Tomás et Lucía. En cours d'essai.
 - **IA qui voit les images :** elle s'entraîne seule, en comparant ce qu'elle décrit avec des descriptions correctes, et essaie ses propres règles pour s'améliorer. En cours d'essai.
 - **IA de programmation :** niveau 14 d'exercices de QBASIC, et elle se souvient d'un redémarrage à l'autre de ceux qu'elle n'a pas réussis.

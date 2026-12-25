@@ -244,6 +244,7 @@ static u32 foot_x(u32 i) {
 	u32 x0 = W - 260; if (x0 + w0 > x1 - 24) x0 = x1 - 24 - w0;
 	return i ? x1 : x0;
 }
+static int px = -1, py = -1;
 static void draw_footer(void) {
 	u32 y = H - 48;
 	restore82(0, y, W, 48);
@@ -254,6 +255,15 @@ static void draw_footer(void) {
 	text82(foot_x(0), y + 11, "Escritorio F4", 0, 0xffffff);
 	text82(foot_x(1), y + 11, "Consola  Esc", 0, 0xffffff);
 	flush(0, y, W, 48);
+}
+/* 1 = something wrote over the volume (user, 2026-12-25, on the laptop: "ha desaparecido el control de volumen", back after the
+ * lamas; what did it is not known): looked at once a second, on the screen itself, and the footer is drawn again. */
+static int vol_borrado(void) {
+	struct Volumen *v = volumen(KK, W); if (!v) return 0;
+	u32 x0 = (W - v->ancho) / 2, y0 = H - 38, bad = 0;
+	if (px >= 0 && (u32)px + 13 > x0 && (u32)px < x0 + v->ancho && (u32)py + 19 > y0) return 0;   /* the pointer is there */
+	for (u32 y = y0; y < y0 + v->alto; y += 2) { volatile u32 *s = (volatile u32 *)(FB + (u64)y * PITCH); for (u32 x = x0; x < x0 + v->ancho; x += 3) bad += ((s[x] ^ BB[(u64)y * W + x]) & 0xffffff) != 0; }
+	return bad > 8;
 }
 /* The flags (user, 2026-12-05), under the clock: Spanish, English, French, German, Italian, Portuguese, Russian, Chinese (the order of
  * idioma.h). A click changes every text. */
@@ -339,7 +349,6 @@ static const char ARROW[19][13] = {
 	"X............", "XX...........", "XWX..........", "XWWX.........", "XWWWX........", "XWWWWX.......", "XWWWWWX......",
 	"XWWWWWWX.....", "XWWWWWWWX....", "XWWWWWWWWX...", "XWWWWWWWWWX..", "XWWWWWWXXXXX.", "XWWWXWWX.....", "XWWXXWWX.....",
 	"XWX..XWWX....", "XX...XWWX....", "X.....XWWX...", "......XWWX...", ".......XX...."};
-static int px = -1, py = -1;
 static void pointer_hide(void) { if (px >= 0) flush((u32)px, (u32)py, 13, 19); px = -1; }
 static void pointer_show(int x, int y) {
 	for (u32 j = 0; j < 19; j++) for (u32 i = 0; i < 13; i++) {
@@ -583,6 +592,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			if (now - last >= 1000) {
 				last = now;
 				if (usb_scan) usb_scan();
+				if (vol_borrado()) { int ox = px, oy = py; pointer_hide(); draw_footer(); if (ox >= 0) pointer_show(ox, oy); }
 				if (bat_key() != bat_drawn) { int ox = px, oy = py; u32 low = bat_key(); pointer_hide(); draw_battery(); if (low && !(low & 1) && (low - 1000) / 4 <= 10) { status_text = "Queda poca bater\241a: enchufa el cargador"; draw_status(); } if (ox >= 0) pointer_show(ox, oy); }
 				k->rtc(clock_now);
 				if (clock_now[4] != clock_drawn[4] || clock_now[3] != clock_drawn[3] || clock_now[0] != clock_drawn[0]) { int ox = px, oy = py; pointer_hide(); draw_clock(); if (ox >= 0) pointer_show(ox, oy); }

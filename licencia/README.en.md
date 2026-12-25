@@ -15,6 +15,7 @@ The system itself is written in Spanish. Its screens can be switched to English,
 - **Volume:** a loudspeaker with a slider on the home screen and at the foot of the lamas. One click on the loudspeaker mutes the sound and another brings it back. In the console, `volumen N`.
 - **Temperature:** a new window in Herramientas (Tools) with the lowest, the highest and the last 10 minutes. In the console, `termico`.
 - **Screen saver:** a clock on black that moves around after 5 minutes without use, without stopping your programs. In the console, `pantalla`.
+- **Battery (tested laptop):** a warning with beeps and a notice at 20 %, and every 2 minutes from 10 % down, until it is plugged in. In the console, `bateria prueba`.
 - **Voice:** the voice program and the AI each answer to their own name, Tomás and Lucía. Being tested.
 - **AI that sees pictures:** it practises on its own, comparing what it describes with correct descriptions, and tries out rules of its own to improve. Being tested.
 - **Programming AI:** level 14 of QBASIC exercises, and it remembers across restarts the ones it has not solved.
