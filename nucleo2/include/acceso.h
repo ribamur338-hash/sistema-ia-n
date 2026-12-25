@@ -35,5 +35,13 @@ struct Acceso {
 	 * a press. otra(): the task again after "no mic" or "no recogniser". */
 	volatile u32 boton, pulsado;
 	int (*otra)(void);
+	/* Version 3 (2026-12-23, user: the program that greets must run the laptop with no AI): who has the screen, as
+	 * INTERFAZ says (0 not yet, 1 Inicio, 2 the lamas, 3 a program opened by voice, 4 the AI's bubble), and a program
+	 * to open: ACCESO fills palabra and argumentos and sets abrir = 1; INTERFAZ runs it from Inicio and sets it to 0.
+	 * cerrando = 1: Esc is being typed to close programs, Inicio does not take it as its own. pausa = 1: the
+	 * microphone button of Inicio put the always-listening mode to rest until the next press (or boot). */
+	volatile u32 donde, abrir, cerrando, pausa;
+	char palabra[12], argumentos[128];
+	void (*probar)(const char *utf8);   /* the sentence, as if it had been said */
 };
 #endif

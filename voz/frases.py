@@ -13,6 +13,11 @@ H = Path(__file__).resolve().parent
 V = r'C:\Users\User\herramientas_systemai\voz\es_ES-davefx-medium.onnx'
 FRASES = {
     'bienvenida': 'Hola, soy Sístem Ei Ái. Ya estoy en marcha. Dime qué quieres hacer, te escucho.',
+    # 2026-12-23: the program that runs the laptop with no AI (modulos/acceso/maneja.h); new names, the service never overwrites
+    'bienvenida2': 'Hola, soy Sístem Ei Ái. ¿Qué quieres hacer? Puedes encender la inteligencia artificial, escribir un texto, calcular, leer un libro, o abrir un programa. Te escucho.',
+    'ayuda2': 'Puedes decir: enciende la inteligencia artificial. Escribir un texto. Calcular, o directamente la cuenta, como veinticinco por cuatro. Leer un libro. Qué documentos tengo. Abre, y el nombre de un programa. Qué programas hay. Qué hora es. Qué día es hoy. Sube el volumen. Baja el volumen. Repite. Y apaga el ordenador. Si hablo demasiado, di: para.',
+    'escribir': 'Vamos a escribir. Díctame frase a frase. Cuando oigas el pitido, ya está apuntada. Para oír el texto, di: lee. Para quitar la última frase, di: borra. Para guardarlo, di: guarda. Y para salir, di: termina.',
+    'escribir_ayuda': 'Estás escribiendo un texto. Dicta, y lo apunto. También puedes decir: lee, borra, borra todo, punto y aparte, cambia una palabra por otra, guarda, o termina.',
     'despertando': 'Un momento, estoy despertando a la inteligencia artificial.',
     'lista': 'Ya puedo contestarte. Dime.',
     'no_entiendo': 'No te he entendido bien. ¿Puedes repetirlo?',
@@ -54,6 +59,7 @@ def speak(text):
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else H / 'salida_frases'
 out.mkdir(exist_ok=True)
 for name, text in FRASES.items():
+    if len(sys.argv) > 2 and name not in sys.argv[2:]: continue
     pcm = np.concatenate([speak(text), np.zeros(2205, '<i2')])   # 0.1 s of silence at the end
     with wave.open(str(out / f'{name}.wav'), 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050); w.writeframes(pcm.tobytes())

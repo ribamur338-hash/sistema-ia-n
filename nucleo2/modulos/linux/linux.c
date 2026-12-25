@@ -11,6 +11,8 @@
 #include "../../include/cpu.h"
 #include "../../include/disco.h"
 #include "../../include/raton.h"
+#include "../../include/audio.h"
+#include "../../include/minimo.h"
 #include "../../include/teclas.h"
 #include "../../include/red.h"
 #include "../../include/procesos.h"
@@ -379,6 +381,7 @@ static void vm_end(void) {
 }
 static volatile struct Teclas *SCAN; static u32 scan_tail; static volatile struct Raton *MOUSE; static u32 used_fb;
 static u32 used_fb_now(void) { return used_fb; }
+static u32 esc_tail, hidden;   /* hidden: the program is minimised */
 static void mem_all_back(void) { while (nreg) { nreg--; K->free((void *)reg[nreg].at, reg[nreg].pages); } }
 
 /* ---- Files: the data disk's, read whole at open; written whole at close ---- */
@@ -390,6 +393,8 @@ static void mem_all_back(void) { while (nreg) { nreg--; K->free((void *)reg[nreg
 #define F_KEYS 5    /* /dev/systemai-teclado: raw set-1 bytes */
 #define F_MOUSE 6   /* /dev/systemai-raton: x, y, buttons, packets */
 #define F_NULL 7
+#define F_DSP 40    /* /dev/dsp: the sound, by AUDIO.MOD (2026-12-23) */
+static struct Audio *dsp(void);
 #define F_RND 8
 #define F_TCP 9     /* a TCP socket over RED.MOD */
 #define F_UDP 10    /* a UDP socket: only DNS (port 53), answered here with RED's resolver */
@@ -792,9 +797,10 @@ __attribute__((noinline, minsize)) static i64 sys_open2(const char *p, u64 flags
 	if (vk) { if (acc) return E(EPERM); f->kind = F_FILE; move(f->name, p, n); if (!virt_fill(vk, f)) { fd_close(i); return E(ENOMEM); } return i; }
 	if (p[0] == 'd' && p[1] == 'e' && p[2] == 'v' && p[3] == '/') {
 		const char *d = p + 4;
-		f->kind = same(d, "fb0") ? F_FB : same(d, "systemai-teclado") ? F_KEYS : same(d, "systemai-raton") ? F_MOUSE : same(d, "null") || same(d, "zero") ? F_NULL : same(d, "urandom") || same(d, "random") ? F_RND : same(d, "tty") || same(d, "console") ? F_CON : 0;
+		f->kind = same(d, "fb0") ? F_FB : same(d, "dsp") ? F_DSP : same(d, "systemai-teclado") ? F_KEYS : same(d, "systemai-raton") ? F_MOUSE : same(d, "null") || same(d, "zero") ? F_NULL : same(d, "urandom") || same(d, "random") ? F_RND : same(d, "tty") || same(d, "console") ? F_CON : 0;
 		if (!f->kind) return E(ENOENT);
 		if (f->kind == F_FB) used_fb = 1;
+		if (f->kind == F_DSP && !dsp()) { fd_close(i); return E(ENOENT); }
 		f->write = 1; return i;
 	}
 	int e = n ? find(p) : -1;
@@ -832,6 +838,7 @@ static i64 sys_read(int i, u8 *b, u64 n) {
 	if (f->kind == F_TCP || f->kind == F_UDP) return sys_recvfrom(i, b, n, 0, 0, 0);
 	if (f->kind == F_NULL || f->kind == F_FB) return 0;
 	if (f->kind == F_RND) { for (u64 k = 0; k < n; k += 8) { u64 v = rnd(); for (u32 j = 0; j < 8 && k + j < n; j++) b[k + j] = (u8)(v >> (j * 8)); } return (i64)n; }
+	if (hidden && (f->kind == F_KEYS || f->kind == F_MOUSE)) return E(EAGAIN);
 	if (f->kind == F_KEYS) { u64 k = 0; if (SCAN) while (k < n && scan_tail != (SCAN->head & 63)) { b[k++] = SCAN->ring[scan_tail]; scan_tail = (scan_tail + 1) & 63; } st_keys++; st_kbytes += k; return (i64)k; }
 	if (f->kind == F_MOUSE) { if (n < 16) return E(EINVAL); i64 *o = 0; (void)o; int *m = (int *)b; st_mouse++; if (MOUSE && MOUSE->packets != st_mpk) st_mpk = MOUSE->packets; if (MOUSE) { m[0] = MOUSE->x; m[1] = MOUSE->y; m[2] = (int)MOUSE->buttons; m[3] = (int)MOUSE->packets; } else { m[0] = m[1] = m[2] = m[3] = 0; }
 		if (n >= 20) { m[4] = MOUSE ? (int)MOUSE->pad : 0; return 20; }   /* the wheel (2026-11-22) */
@@ -839,10 +846,47 @@ static i64 sys_read(int i, u8 *b, u64 n) {
 	if (f->pos >= f->size) return 0;
 	u64 k = f->size - f->pos; if (k > n) k = n; move(b, f->data + f->pos, k); f->pos += k; return (i64)k;
 }
+/* /dev/dsp (2026-12-23, user: YouTube's songs did not load): 48 kHz, 16 bits, stereo, as AUDIO.MOD plays it; GStreamer's osssink
+ * converts to that. A write waits while a quarter of a second is queued, whatever O_NONBLOCK says (it would spin). */
+static u32 dsp_frag = 4096;
+static struct Audio *dsp(void) {
+	struct Audio *a = (struct Audio *)K->find("audio"); if (!a) { K->run("audio", "inicio"); a = (struct Audio *)K->find("audio"); }
+	return a && a->magic == AUDIO_MAGIC && a->listo ? a : 0;
+}
+__attribute__((noinline, minsize)) static i64 dsp_write(const u8 *b, u64 n) {
+	struct Audio *a = dsp(); if (!a) return E(EIO);
+	u64 done = 0; n &= ~3ull;
+	while (done < n) {
+		while (a->en_cola() > 250) wait_a_bit();
+		u32 f = (u32)((n - done) / 4); if (f > 2400) f = 2400;
+		u32 k = a->escribir((const short *)(b + done), f, 48000, 2); done += (u64)k * 4; if (!k) wait_a_bit();
+	}
+	return (i64)n;
+}
+__attribute__((noinline, minsize)) static i64 dsp_ioctl(u32 req, u32 *v) {
+	struct Audio *a = dsp(); if (!a) return E(EIO);
+	u32 q = a->en_cola() * 192, all = 65536;
+	switch (req & 0xFFFF) {
+	case 0x5000: a->vaciar(); return 0;                 /* RESET */
+	case 0x5001: case 0x5008: return 0;                 /* SYNC, POST */
+	case 0x5002: *v = 48000; return 0;                  /* SPEED */
+	case 0x5003: *v = 1; return 0;                      /* STEREO */
+	case 0x5004: *v = dsp_frag; return 0;               /* GETBLKSIZE */
+	case 0x5005: case 0x500B: *v = 0x10; return 0;      /* SETFMT, GETFMTS: S16_LE */
+	case 0x5006: *v = 2; return 0;                      /* CHANNELS */
+	case 0x500A: { u32 s = *v & 0xFFFF; if (s < 9) s = 9; if (s > 14) s = 14; dsp_frag = 1u << s; return 0; }
+	case 0x500C: v[2] = dsp_frag; v[1] = all / dsp_frag; v[3] = q < all ? all - q : 0; v[0] = v[3] / dsp_frag; return 0;   /* GETOSPACE */
+	case 0x500F: *v = 0; return 0;
+	case 0x5010: return 0;                              /* SETTRIGGER */
+	case 0x5017: *v = q; return 0;                      /* GETODELAY */
+	}
+	return E(EINVAL);
+}
 static i64 sys_write(int i, const u8 *b, u64 n) {
 	if (i < 0 || i >= MAX_FD || !FD(i).kind) return E(EBADF);
 	struct F *f = &FD(i);
 	if (f->kind == F_CON) { con_write(b, n); return (i64)n; }
+	if (f->kind == F_DSP) return dsp_write(b, n);
 	if (f->kind == F_PIPE) return f->wp ? pipe_write(f, b, n) : E(EBADF);
 	if (f->kind == F_EVENT) { if (n < 8) return E(EINVAL); f->size += *(const u64 *)b; return 8; }
 	if (f->kind == F_TCP || f->kind == F_UDP) return sys_sendto(i, b, n, 0);
@@ -912,6 +956,9 @@ static i64 sys_mmap(u64 addr, u64 n, u64 prot, u64 flags, i64 f, u64 off) {
 	}
 	if (flags & 0x10) { int r = reg_of(addr); if (r < 0 || addr + pages * 4096 > reg[r].at + reg[r].pages * 4096) return E(ENOMEM); p = addr; prot_reset(p, pages); zero((void *)p, pages * 4096); }
 	else { p = mem_get(pages); if (!p) return E(ENOMEM); }
+	/* A shared file to run code from (2026-12-23, ORC in GStreamer maps its own twice: once to write, once to run): here each
+	 * mapping would be a copy of its own and it ran zeros. Refused, it takes plain memory. */
+	if (!(flags & 0x20) && (flags & 1) && (prot & 4) && f >= 0 && f < MAX_FD && FD(f).kind == F_FILE && !FD(f).shm) return E(EPERM);
 	if (!(flags & 0x20) && (flags & 1) && f >= 0 && f < MAX_FD && FD(f).shm && !(flags & 0x10)) {   /* memfd, shared: its own pages, the same for every process */
 		mem_put(p, pages); if ((off & 4095) || off + n > FD(f).cap) return E(EINVAL);
 		shm_map(FD(f).shm - 1, pr[cp].pid, 1); return (i64)(FD(f).data + off);
@@ -1524,9 +1571,28 @@ static i64 sys_poll(u8 *p, i64 nfds, i64 timeout_ms) {
 		wait_a_bit();
 	}
 }
+/* Minimising (2026-12-23, user: the browser only had the X). The program goes on (its music too) without the screen, the keys
+ * or the mouse, which are then of whoever is in front: fb0's ioctls 0x5301 (can it?), 0x5302 (put away), 0x5303 (in front?). */
+static struct MinimoVentana *my_window(void) {
+	struct Minimo *m = (struct Minimo *)K->find("ventana.min"); int t = K->tarea_actual();
+	if (m && m->magic == MINIMO_MAGIC) for (u32 i = 0; i < MINIMO_MAX; i++) if (m->v[i].estado && m->v[i].tarea == t) return &m->v[i];
+	return 0;
+}
+__attribute__((noinline, minsize)) static i64 min_ioctl(u64 req) {
+	struct MinimoVentana *w = my_window(); if (!w) return req == 0x5303;
+	if (req == 0x5302) { hidden = 1; K->publish("linux.escondido", 1); w->estado = 2; return 1; }
+	if (req == 0x5303 && hidden) {
+		if (w->estado != 1) return 0;
+		while (K->trykey() >= 0) {}
+		if (SCAN) scan_tail = esc_tail = SCAN->head & 63;
+		hidden = 0; K->publish("linux.escondido", 0);
+	}
+	return 1;
+}
 /* Linux's fbdev: the size and layout of the screen (32-bit xRGB). */
 static i64 fb_ioctl(u64 req, u8 *a) {
 	const struct BootInfo *bi = K->boot_info();
+	if (req >= 0x5301 && req <= 0x5303) return min_ioctl(req);
 	if (req == 0x4600) { u32 *v = (u32 *)a; zero(v, 160); v[0] = v[2] = bi->width; v[1] = v[3] = bi->height; v[6] = bi->bpp; v[8] = 16; v[9] = 8; v[11] = 8; v[12] = 8; v[14] = 0; v[15] = 8; v[17] = 24; return 0; }
 	if (req == 0x4602) { zero(a, 80); move(a, "Sistema IA", 10); *(u64 *)(a + 16) = bi->framebuffer; *(u32 *)(a + 24) = bi->pitch * bi->height; *(u32 *)(a + 36) = 2; *(u32 *)(a + 48) = bi->pitch; return 0; }
 	if (req == 0x4601 || req == 0x4606 || req == 0x4611) return 0;
@@ -1686,11 +1752,11 @@ only_kernel:
 static void idt_end(void) { if (gdt_on) { __asm__ volatile("lgdt %0" :: "m"(gdtr_old)); gdt_on = 0; } __asm__ volatile("lidt %0" :: "m"(idtr_old)); }
 
 /* F12 ends the program, whatever it is doing (2026-11-21: NetSurf without keys left the HP with no way out). */
-static u32 esc_tail;
 static void itm_run(void); static u64 itm_next;
 static void escape_check(void) {
 	if (itm_next && lx_ticks() >= itm_next) itm_run();
 	if (quiet) { if (lx_ticks() > q_end) { e9("[linux: tiempo agotado]\n"); text("\n[linux: tiempo agotado, programa detenido]\n"); exit_code = 124; lx_leave(124); } return; }
+	if (hidden) return;   /* minimised: the keys are of the program in front */
 	long c = K->trykey(); if (c >= 0) { st_try++; if (c == 27) { e9("[linux: Esc, fin]\n"); exit_code = 130; lx_leave(130); } }
 	if (!SCAN) return;
 	while (esc_tail != (SCAN->head & 63)) { u8 c = SCAN->ring[esc_tail]; esc_tail = (esc_tail + 1) & 63; if (c == 0x58) { e9("[linux: F12, fin]\n"); exit_code = 130; lx_leave(130); } }
@@ -1789,6 +1855,7 @@ static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	case 16: /* ioctl */
 		if (a1 < 0 || a1 >= MAX_FD || !FD(a1).kind) return E(EBADF);
 		if (FD(a1).kind == F_FB) return fb_ioctl((u64)a2, (u8 *)a3);
+		if (FD(a1).kind == F_DSP) return dsp_ioctl((u32)a2, (u32 *)a3);
 		if (sockf(a1)) { if (a2 == 0x5421) { FD(a1).nb = *(int *)a3 != 0; return 0; } if (a2 == 0x541B) { struct F *s = &FD(a1); if (s->kind == F_TCP) tcp_fill(s); *(int *)a3 = (int)(s->kind == F_TCP ? s->size - s->pos : s->dn ? s->dlen[0] : 0); return 0; } return E(ENOTTY); }
 		if (FD(a1).kind == F_PIPE) { if (a2 == 0x541B) { *(int *)a3 = FD(a1).rp ? (int)pp[FD(a1).rp - 1].n : 0; return 0; } if (a2 == 0x5421) { FD(a1).nb = *(int *)a3 != 0; return 0; } return E(ENOTTY); }   /* FIONREAD, FIONBIO */
 		if (FD(a1).kind != F_CON) return E(ENOTTY);
@@ -2249,7 +2316,7 @@ static u64 run_main(const struct Kapi *k, const char *args) {
 	if (err) { text("linux: "); text(err); text("\n"); mem_all_back(); D->cerrar(); return 0; }
 	for (int i = 0; i < 3; i++) { new_fd(); FD(i).kind = F_CON; FD(i).write = i > 0; }
 	if (!k->find("usb.buscar")) k->run("usb", "");
-	SCAN = (volatile struct Teclas *)k->find("teclas.scan"); MOUSE = (volatile struct Raton *)k->find("raton"); used_fb = 0;
+	SCAN = (volatile struct Teclas *)k->find("teclas.scan"); MOUSE = (volatile struct Raton *)k->find("raton"); used_fb = hidden = 0;
 	if (SCAN) scan_tail = esc_tail = SCAN->head & 63;
 	e9(SCAN ? "[linux: teclado si]" : "[linux: teclado NO]"); e9(MOUSE ? "[linux: raton si]\n" : "[linux: raton NO]\n");
 	q_end = lx_ticks() + qsecs * 1000; clock_start(); dbg_n = 0; st_keys = st_kbytes = st_mouse = st_mpk = st_try = st_calls = 0; st_t0 = lx_ticks();
@@ -2285,6 +2352,7 @@ static u64 run_main(const struct Kapi *k, const char *args) {
 	mem_all_back(); dc_end();
 	D->cerrar();
 	/* What was typed for the program does not reach the console; a program that drew leaves it clean. */
+	if (hidden) { hidden = 0; k->publish("linux.escondido", 0); return 0; }   /* it ended minimised: the screen is another's */
 	if (!quiet) { while (k->trykey() >= 0) {} if (used_fb) k->cls(); }
 	text("[programa terminado, codigo "); dec((u64)code); text("]\n");
 	return 0;

@@ -15,6 +15,7 @@
 #include "../../include/ventana.h"
 #include "../../include/idioma.h"
 #include "../../include/disco.h"
+#include "../../include/numerico.h"
 __attribute__((used)) const char mod_ayuda[] = "Hoja de calculo (lamas: Aplicaciones > Hoja de calculo): hoja [NOMBRE]";
 typedef int32_t s32;typedef int64_t s64;typedef uint16_t u16;
 #define NC 26u
@@ -34,7 +35,7 @@ struct Ctx {
  int prompt;char pbuf[40];u32 plen;
  int confirm_new;
  const char *msg;char msgbuf[120];
- u32 shift,ctrl,altgr,e0,dead,caps;
+ u32 shift,ctrl,altgr,e0,dead,caps,numoff,npad;
  u32 px,py,under_on,buttons;u32 under[PTR_W*PTR_H];
  char clip[CL];
  double val[NR][NC];u8 kind[NR][NC],err[NR][NC],st[NR][NC];
@@ -382,6 +383,7 @@ static u8 compose(u32 dead,u8 c){
 static const u8 DEAD_ALONE[5]={0,0xb4,0xa8,'`','^'};
 static u8 key_char(u8 k){
  struct Ctx *x=X;int sh=x->shift,ag=x->altgr;
+ if(x->npad)return (u8)x->npad;
  u8 l=letter(k);if(l){if(ag)return 0;int up=sh^x->caps;return up?(u8)(l-32):l;}
  if(ag){switch(k){case 0x02:return '|';case 0x03:return '@';case 0x04:return '#';case 0x05:return '~';case 0x1a:return '[';case 0x1b:return ']';case 0x28:return '{';case 0x2b:return '}';case 0x29:return '\\';default:return 0;}}
  static const char digits[]="1234567890",shifted[]="!\"\xb7$%&/()=";
@@ -412,6 +414,8 @@ static u32 keys(void){
   if(k==0x1d){x->ctrl=1;continue;}if(k==0x9d){x->ctrl=0;continue;}
   if(k==0x38){if(e0)x->altgr=1;continue;}if(k==0xb8){x->altgr=0;continue;}
   if(k>=0x80)continue;
+  if(k==0x45&&!e0&&!x->ctrl){x->numoff=!x->numoff;continue;}
+  x->npad=x->ctrl?0:numerico(k,e0,(int)x->numoff,(int)x->shift);
   if(k!=0x31)x->confirm_new=0;
   clear_msg();
   if(k==0x3c&&!x->prompt){if(!x->editing)edit_start(1);continue;}           /* F2: edit what the cell has */
@@ -431,6 +435,7 @@ static u32 keys(void){
    if(k==0x2f&&!x->editing){set_cell(H->r,H->c,x->clip);recalc();pointer_hide();paint_top();paint_grid();paint_formula();pointer_show();continue;}
    continue;
   }
+  if(x->npad){type_char((u8)x->npad);continue;}
   if(x->editing){
    switch(k){
     case 0x01:edit_cancel();continue;

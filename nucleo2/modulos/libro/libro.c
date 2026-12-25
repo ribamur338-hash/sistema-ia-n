@@ -7,12 +7,14 @@
  * probados en el Lenovo con libro/prueba.c); aquí está lo de Sistema IA Ñ: la pantalla entera (la de antes vuelve al
  * salir), el ratón, el teclado español, los libros del disco de datos y la voz de VOZ.MOD.
  *   libro [lama]            la lista de libros
+ *   libro leer ARCHIVO      lo abre y empieza a leer donde se dejó (el modo voz, 2026-12-23; include/libro.h)
  *   libro texto ARCHIVO     el texto que se leería, en la consola (para probar los formatos) */
 #include "../../include/kapi.h"
 #include "../../include/ventana.h"
 #include "../../include/disco.h"
 #include "../../include/fuentes.h"
 #include "../../include/voz.h"
+#include "../../include/libro.h"
 #define LB_NO_STDINT
 static u32 bt_lado(void) { return P.width >= 1600 ? 48 : 32; }
 #include "../../../libro/libro.h"
@@ -173,6 +175,25 @@ static void texto(const char *name) {
 	if (t.o) { char b[401]; u64 m = t.n < 400 ? t.n : 400; lb_cpy(b, t.o, m); b[m] = 0; K->print(b); K->print("\n"); h_free(t.o, t.cap); }
 }
 
+/* Orders from the voice mode (include/libro.h). 1 = close the program. */
+static struct Libro LV;
+static int mando(void) {
+	u32 o = LV.orden; LV.leyendo = (u32)playing; LV.abierto = (u32)in_book; LV.fin = in_book && !playing && cur >= TN;
+	if (!o) return 0;
+	if (o == LO_CIERRA) { LV.orden = 0; return 1; }
+	if (in_book) {
+		if (o == LO_PAUSA) { if (playing) lb_action(0); }
+		else if (o == LO_SIGUE) { if (!playing) { if (cur >= TN) cur = 0; lb_action(0); } }
+		else if (o == LO_VOZ) lb_action(5);
+		else { static const int k[] = {0, 0, 0, LK_IZQ, LK_DER, LK_ARRIBA, LK_ABAJO, '-', '+', 0, 0, LK_INICIO}; if (o <= LO_INICIO && k[o]) lb_key(k[o]); }
+	}
+	LV.leyendo = (u32)playing; LV.fin = 0; LV.orden = 0; return 0;
+}
+static void abre_nombre(const char *n) {   /* any readable file, on the list or not */
+	lb_u32 i = 0; while (i < NBK && !lb_seq(BK[i], n)) i++;
+	if (i == NBK) { if (NBK == LB_BOOKS) i--; else NBK++; lb_scpy(BK[i], n, 96); }
+	bsel = i; lb_open(i); if (in_book) { if (cur >= TN) cur = 0; lb_action(0); } else lb_scpy(LV.error, msg, sizeof LV.error);
+}
 u64 mod_main(const struct Kapi *k, const char *args) {
 	const char *a = args ? args : ""; while (*a == ' ') a++;
 	if (!ventana_abrir(k)) return 1;
@@ -181,6 +202,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	host.say = h_say; host.hush = h_hush; host.talking = h_talking; host.voice = h_voice; host.woman = h_woman; host.speed = h_speed; host.get_speed = h_get_speed; host.busy = h_busy; host.warm = h_warm; host.log = h_log;
 	LH = &host;
 	if (word(&a, "texto")) { texto(a); return 0; }
+	int leer = word(&a, "leer");
 	const struct Fuentes *F = (const struct Fuentes *)k->find("interfaz.fuentes");
 	if (F && F->magic == FUENTES_MAGIC) { host.glyph = F->glyph; host.alpha = F->alpha; }
 	else { if (!letra_bios()) { k->print("Libro: sin memoria\n"); return 1; } host.glyph = gly_bios; host.alpha = alpha_bios; }
@@ -193,9 +215,13 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	u32 botones = raton->buttons;
 	teclas_vaciar();
 	mostrar();
+	LV.magic = LIBRO_MAGIC; LV.version = 1; k->publish("libro", (u64)&LV);
+	if (leer && *a) { abre_nombre(a); mostrar(); }
 	int salir = 0, f1 = 0; u64 ultimo = 0;
 	while (!salir) {
-		int pinta = 0, r;
+		int pinta = 0, r; u32 had = LV.orden;
+		if (mando()) break;
+		if (had) pinta = 1;
 		while ((r = tecla_cruda()) >= 0) {
 			int t = tecla((u8)r);
 			if (t == -1) { salir = f1 = 1; break; }
@@ -216,6 +242,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		if (pinta) mostrar();
 		K->dormir(10);
 	}
+	k->publish("libro", 0);
 	lb_quit();
 	puntero_quita();
 	for (u32 y = 0; y < P.height; y++) for (u32 x = 0; x < P.width; x++) P.fb[(u64)y * P.stride + x] = antes[(u64)y * P.width + x];

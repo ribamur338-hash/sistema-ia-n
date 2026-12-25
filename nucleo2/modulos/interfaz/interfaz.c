@@ -28,6 +28,7 @@ typedef int int32_t;
 #include "../../include/ia.h"
 #include "../../include/teclado.h"   /* Russian typed in Cyrillic in the box (user, 2026-12-09) */
 #include "../../include/acceso.h"    /* the voice mode (2026-12-21) */
+#include "../../include/volumen.h"   /* the volume, in the footer (2026-12-24) */
 #include "../../include/bateria.h"   /* the laptop's battery (2026-12-22) */
 #include "../../include/paquete.h"
 static struct Fuentes fuentes = {FUENTES_MAGIC, 5, &font82_glyph[0][0], font82_alpha, font82_sizes, 0, 0, 0, 0};
@@ -124,7 +125,7 @@ static u32 text_x82(void) { return bar_x82() + x82(190); }
 static u32 text_right82(void) { return bar_x82() + bar_w82() - x82(155); }
 /* The microphone button (2026-12-22; until then it was only a drawing): what ACCESO.MOD is doing, by colour. */
 static u32 mic_drawn; static const struct Kapi *KK;
-static u32 mic_state(void) { struct Acceso *x = (struct Acceso *)KK->find("acceso"); return x && x->magic == ACCESO_MAGIC && x->version >= 2 && x->boton ? (x->pulsado || x->estado == 4 ? (x->estado < 2 ? 5 : x->estado) : x->estado >= 9 ? x->estado : 0) : 0; }
+static u32 mic_state(void) { struct Acceso *x = (struct Acceso *)KK->find("acceso"); return x && x->magic == ACCESO_MAGIC && x->version >= 3 && !x->boton ? (x->pausa ? 0 : x->estado < 2 ? 5 : x->estado) : x && x->magic == ACCESO_MAGIC && x->version >= 2 && x->boton ? (x->pulsado || x->estado == 4 ? (x->estado < 2 ? 5 : x->estado) : x->estado >= 9 ? x->estado : 0) : 0; }
 static u32 mic_color(u32 s) { return s == 2 ? 0x1fa65a : s == 3 ? 0x35e884 : s == 4 ? 0x3f8cff : s == 5 || s == 6 ? 0xd99a2b : s >= 9 ? 0xb23a3a : 0x52667e; }
 static const char *mic_text(u32 s) { return s == 2 ? "Te escucho: habla" : s == 3 ? "Te estoy oyendo..." : s == 4 ? "Entendiendo lo que has dicho..." : s == 5 || s == 6 ? "Preparando el micr\242fono..." : s == 9 ? "No encuentro ning\243n micr\242fono" : s == 10 ? "Falta el archivo del o\241do (Acceso/oido.bin)" : 0; }
 static void mic82(int32_t cx, int32_t cy, u32 color) {
@@ -249,6 +250,7 @@ static void draw_footer(void) {
 	for (u32 j = y; j < H; j++) for (u32 x = 0; x < W; x++) alpha82((int32_t)x, (int32_t)j, 0x04102a, 65);
 	text82(20, y + 11, "Accesibilidad", 0, 0xffffff);
 	text82(W < 1000 ? 140 : 170, y + 11, "Voz activada", 0, 0xd4e7ff);   /* 2026-11-22: VOZ.MOD, the AI says its answers */
+	{ struct Volumen *v = volumen(KK, W); if (v) { v->pinta(BB, W, H, (W - v->ancho) / 2, y + 10); vol_visto = v->clave(); } }
 	text82(foot_x(0), y + 11, "Escritorio F4", 0, 0xffffff);
 	text82(foot_x(1), y + 11, "Consola  Esc", 0, 0xffffff);
 	flush(0, y, W, 48);
@@ -357,6 +359,7 @@ static void estado(const char *t) {
 	status_text = status_buf; if (!hidden) draw_status();
 }
 static struct Ia *ia(void) { struct Ia *a = (struct Ia *)KK->find("ia"); return a && a->magic == IA_SRV_MAGIC ? a : 0; }
+static void donde(u32 v) { struct Acceso *x = (struct Acceso *)KK->find("acceso"); if (x && x->magic == ACCESO_MAGIC && x->version >= 3) x->donde = v; }
 static u32 ask_ai, loading; static u64 loading_at;
 static u32 voice_ready;  /* 1 = switched on by "enciende la IA": "ya puedo contestarte" once it is on */
 static u32 voice_wait;   /* 1 = a spoken question waits for the AI being switched on, 2 = it is being switched on */
@@ -437,6 +440,10 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	idioma_inicio(k, &fuentes);                            /* the language chosen last time (Sistema/Idiomas/elegido.txt) */
 	k->publish("interfaz.estado", (u64)estado);
 	if (!k->find("bateria") && en_paquete(k, "BATERIA.MOD")) k->run("bateria", "auto");   /* before the first drawing: sw_n */
+	if (!k->find("pantalla") && en_paquete(k, "PANTALLA.MOD")) k->run("pantalla", "inicio");   /* the screen saver (2026-12-24) */
+	if (!k->find("volumen") && en_paquete(k, "VOLUMEN.MOD")) k->run("volumen", "inicio");
+	if (!k->find("termico") && en_paquete(k, "TERMICO.MOD")) k->run("termico", "inicio");   /* the ten minutes of its window */
+	if (!k->find("acceso")) k->run("acceso", "inicio");   /* before the first drawing: loading the voice writes on the console */
 	status_text = idle_status(ia());
 	draw_home(ia());
 	/* The network, in a task of IA.MOD; no model is loaded (2026-12-03). Once it is up Inicio is drawn again whole:
@@ -444,7 +451,6 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 	{ struct Ia *a = ia(); if (a && !k->find("red") && a->orden("auto fondo")) { loading = 1; loading_at = k->ticks(); } }
 	/* The voice mode (2026-12-21): ACCESO.MOD greets with recorded sentences and listens, if Acceso/modo_voz.txt is
 	 * on the data disk; otherwise it goes away at once. */
-	if (!k->find("acceso")) k->run("acceso", "inicio");
 	if (m && m->magic == RATON_MAGIC && m->ready) pointer_show(m->x, m->y);
 	u64 last = k->ticks(), seen = m ? m->packets : 0;
 	u32 buttons = 0, open_lamas = 0;
@@ -471,6 +477,22 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		 * now (it works on demand); a recorded sentence says so, and another one if it cannot be (none installed). */
 		{
 			struct Acceso *ac = (struct Acceso *)k->find("acceso");
+			if (ac && ac->magic == ACCESO_MAGIC && ac->version >= 3) {
+				ac->donde = 1;
+				if (ac->abrir) {   /* a program asked by voice (2026-12-23) */
+					pointer_hide(); hidden = 1; ac->donde = 3; ac->abrir = 0;
+					k->publish("lamas.f1", 0); k->publish("lamas.consola", 0);
+					if (ac->palabra[0] == 'l' && ac->palabra[1] == 'a') ac->donde = 2;
+					k->run(ac->palabra, ac->argumentos);
+					k->publish("lamas.f1", 0); hidden = 0;
+					while (k->trykey() >= 0) {}
+					if (k->find("lamas.consola") && !ac->cerrando) break;
+					status_text = idle_status(a); draw_home(a);
+					if (t) tail = t->head;
+					if (m) { seen = m->packets; buttons = m->buttons; if (m->ready) pointer_show(m->x, m->y); }
+					ac->donde = 1; continue;
+				}
+			}
 			if (ac && ac->magic == ACCESO_MAGIC) {
 				if (ac->cerrar) ac->cerrar = 0;                        /* "adiós" with no bubble open: nothing to close */
 				if (ac->nuevo && a && !ask_ai && !voice_wait) {
@@ -495,12 +517,18 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		for (u32 i = 0; i < sw_n(); i++) { u32 st = sw_state(a, i); if (st != sw_drawn[i]) { int ox = px, oy = py; pointer_hide(); draw_switch(i, st); if (ox >= 0) pointer_show(ox, oy); } }
 		/* A question for the AI: its bubble takes the screen and gives Inicio back. Typed while the AI is still loading,
 		 * it waits until it is free. With both off only a plain "abre X" is done: it needs no model. */
-		if (a && ask_ai && !a->ocupada && !voice_wait) {
+		/* The bubble left with its answer going on (2026-12-24: F4, a program opened by voice) comes back. */
+		int again = 0;
+		if (a && a->version >= 4 && a->burbuja && !open_lamas && !ask_ai && !voice_wait && (a->respondiendo || !a->ocupada)) {
+			struct Acceso *ac = (struct Acceso *)k->find("acceso");
+			again = !(ac && ac->magic == ACCESO_MAGIC && ((ac->version >= 3 && (ac->abrir || ac->cerrando)) || ac->nuevo));
+		}
+		if (a && (again || (ask_ai && !a->ocupada && !voice_wait))) {
 			u32 on = sw_loaded(a, 0) || sw_loaded(a, 1);
 			const char *after = 0;
 			pointer_hide();
 			ask_ai = 0; draw_input();
-			if (on) a->orden("ventana inicio");
+			if (on || again) { donde(4); a->orden("ventana inicio"); }
 			else { hidden = 1; if (!a->orden("directo")) { a->pregunta[0] = 0; after = "Las IAs est\240n apagadas: enciende una con su bot\242n"; } hidden = 0; }
 			while (k->trykey() >= 0) {}
 			status_text = after ? after : idle_status(a);
@@ -516,6 +544,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			u32 b2 = m->buttons, down = (b2 & 1) && !(buttons & 1);
 			buttons = b2;
 			if (x != px || y != py) { pointer_hide(); pointer_show(x, y); }
+			{ struct Volumen *v = volumen(k, W); if (v && vol_raton(v, (int)(W - v->ancho) / 2, (int)H - 38, x, y, b2, down)) down = 0; }
 			if (down) {
 				u32 bx = bar_x82(), by = bar_y82(), w = bar_w82(), h = bar_h82();
 				int fl = flag_at(x, y);
@@ -533,15 +562,16 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 				else if ((u32)y >= H - 48 && (u32)x >= (foot_x(0) < W - 270 ? foot_x(0) - 10 : W - 270)) open_lamas = 1;
 			}
 		}
+		{ struct Volumen *v = volumen(k, W); if (v && v->clave() != vol_visto) { int ox = px, oy = py; pointer_hide(); draw_footer(); if (ox >= 0) pointer_show(ox, oy); } }
 		while (t && tail != t->head) { u8 sc = t->ring[tail & 63]; tail++; if (sc == TK_F4) open_lamas = 1; if (sc == TK_F2) k->run("acceso", "boton"); }   /* F2: the microphone, as its button (it was so in the first screen) */
 		if (open_lamas) {
 			open_lamas = 0;
 			pointer_hide();
 			k->publish("lamas.consola", 0);
-			hidden = 1;
+			hidden = 1; donde(2);
 			k->run("lamas", "");                     /* the lamas call the other modules */
 			hidden = 0;
-			if (k->find("lamas.consola")) break;
+			{ struct Acceso *ac = (struct Acceso *)k->find("acceso"); if (k->find("lamas.consola") && !(ac && ac->magic == ACCESO_MAGIC && ac->version >= 3 && ac->cerrando)) break; }
 			draw_home(a);
 			if (t) tail = t->head;
 			if (m) { seen = m->packets; buttons = m->buttons; if (m->ready) pointer_show(m->x, m->y); }
@@ -560,7 +590,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			__asm__ volatile("hlt");
 			continue;
 		}
-		if (c == 27) break;
+		if (c == 27) { struct Acceso *ac = (struct Acceso *)k->find("acceso"); if (ac && ac->magic == ACCESO_MAGIC && ac->version >= 3 && ac->cerrando) continue; break; }
 		int ox = px, oy = py;
 		pointer_hide();
 		u32 composing = tecla_py.comp;
@@ -571,7 +601,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 		if (composing || tecla_py.comp) draw_status();
 		if (ox >= 0) pointer_show(ox, oy);
 	}
-	pointer_hide();
+	pointer_hide(); donde(0);
 	/* An AI may still be loading: its news no longer have where to go. */
 	hidden = 1;
 	k->publish("interfaz.estado", 0);

@@ -156,6 +156,7 @@ V = {
     'Esc: salir': ('Esc: leave', 'Esc : sortir', 'Esc: beenden', 'Esc: esci', 'Esc: sair', 'Esc: выход', 'Esc：退出'),
     'Duración:': ('Length:', 'Durée :', 'Dauer:', 'Durata:', 'Duração:', 'Длительность:', '时长：'),
     'Fotos por segundo:': ('Frames per second:', 'Images par seconde :', 'Bilder pro Sekunde:', 'Foto al secondo:', 'Fotos por segundo:', 'Кадров в секунду:', '每秒帧数：'),
+    'Salvapantallas ahora': ('Screen saver now', 'Économiseur maintenant', 'Bildschirmschoner jetzt', 'Salvaschermo ora', 'Protetor de ecrã agora', 'Заставка сейчас', '立即屏保'),
     'Parar la grabación': ('Stop recording', "Arrêter l'enregistrement", 'Aufnahme stoppen', 'Ferma la registrazione', 'Parar a gravação', 'Остановить запись', '停止录制'),
     'Guardando el vídeo...': ('Saving the video...', 'Enregistrement de la vidéo...', 'Video wird gespeichert...', 'Salvataggio del video...', 'A guardar o vídeo...', 'Сохраняю видео...', '正在保存视频...'),
     'Empezar a grabar': ('Start recording', "Commencer l'enregistrement", 'Aufnahme starten', 'Inizia a registrare', 'Começar a gravar', 'Начать запись', '开始录制'),
@@ -182,4 +183,15 @@ V = {
     'Ya esta grabando': ('It is already recording', "L'enregistrement est déjà en cours", 'Es nimmt schon auf', 'Sta già registrando', 'Já está a gravar', 'Запись уже идёт', '已经在录制'),
     'No hay memoria para grabar': ('There is no memory to record', 'Pas de mémoire pour enregistrer', 'Kein Speicher zum Aufnehmen', 'Non c\'è memoria per registrare', 'Não há memória para gravar',
         'Нет памяти для записи', '没有内存用于录制'),
+    # the temperature (2026-12-24)
+    'Midiendo...': ('Measuring...', 'Mesure en cours...', 'Messung läuft...', 'Misurazione...', 'A medir...', 'Измеряю...', '正在测量...'),
+    'Temperatura': ('Temperature', 'Température', 'Temperatur', 'Temperatura', 'Temperatura', 'Температура', '温度'),
+    'Normal': ('Normal', 'Normale', 'Normal', 'Normale', 'Normal', 'Норма', '正常'),
+    'Caliente': ('Hot', 'Chaud', 'Warm', 'Caldo', 'Quente', 'Горячо', '较热'),
+    'Muy caliente': ('Very hot', 'Très chaud', 'Sehr heiß', 'Molto caldo', 'Muito quente', 'Перегрев', '过热'),
+    'Mínima:': ('Lowest:', 'Minimum :', 'Minimum:', 'Minima:', 'Mínima:', 'Мин.:', '最低：'),
+    'Máxima:': ('Highest:', 'Maximum :', 'Maximum:', 'Massima:', 'Máxima:', 'Макс.:', '最高：'),
+    'Límite:': ('Limit:', 'Limite :', 'Grenze:', 'Limite:', 'Limite:', 'Предел:', '上限：'),
+    'No sé leer la temperatura de este procesador.': ("I cannot read this processor's temperature.", 'Je ne sais pas lire la température de ce processeur.', 'Die Temperatur dieses Prozessors kann ich nicht lesen.', 'Non so leggere la temperatura di questo processore.', 'Não sei ler a temperatura deste processador.', 'Не могу прочитать температуру этого процессора.', '无法读取此处理器的温度。'),
+    'En los últimos diez minutos. Esc cierra, F1 vuelve a Inicio.': ('The last ten minutes. Esc closes, F1 goes back to Home.', "Les dix dernières minutes. Esc ferme, F1 revient à l'accueil.", 'Die letzten zehn Minuten. Esc schließt, F1 zurück zum Start.', 'Gli ultimi dieci minuti. Esc chiude, F1 torna a Inizio.', 'Os últimos dez minutos. Esc fecha, F1 volta ao Início.', 'Последние десять минут. Esc закрывает, F1 — на главную.', '最近十分钟。Esc 关闭，F1 返回主页。'),
 }

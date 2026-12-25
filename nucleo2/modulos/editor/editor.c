@@ -14,6 +14,7 @@ static void edit_capture(unsigned c);
 #include "../../include/ventana.h"
 #include "../../include/idioma.h"
 #include "../../include/disco.h"
+#include "../../include/numerico.h"
 #include "fuentes.h"
 __attribute__((used)) const char mod_ayuda[] = "Editor de texto (lamas: Aplicaciones > Editor de texto)";
 /* Messages (the disk's too) go to the status bar, never over the page. */
@@ -110,7 +111,7 @@ struct Ctx {
  u32 ui;
  u32 k,W,H,bar,stat,top_y,bot_y,px0,pw,pad,tx,ty,cols,rows,cw,ch,sbx,sbw;
  u32 len,cur,anc,top,nl,goal,dirty,words;
- u32 shift,ctrl,altgr,caps,e0,dead;
+ u32 shift,ctrl,altgr,caps,e0,dead,numoff,npad;
  u32 mode,next,lsel,ltop,lcount,ilen,fkey,quit,keep;
  u32 nops,utop,clen,merge;
  u32 ppx,ppy,under_on,buttons,drag,hover;u64 mx,my,click_at;u32 click_pos;
@@ -1005,6 +1006,7 @@ static const u8 DEAD_ALONE[5]={0,0xb4,0xa8,'`','^'};
 /* The character of a key, or 0; dead keys are kept aside. */
 static u8 key_char(u8 k){
  struct Ctx *x=CTX;int sh=x->shift,ag=x->altgr;
+ if(x->npad)return (u8)x->npad;
  u8 l=letter(k);if(l){if(ag)return 0;int up=sh^x->caps;return up?(u8)(l-32):l;}
  if(ag){switch(k){case 0x02:return '|';case 0x03:return '@';case 0x04:return '#';case 0x05:return '~';case 0x07:return 0xac;case 0x1a:return '[';case 0x1b:return ']';case 0x28:return '{';case 0x2b:return '}';case 0x29:return '\\';default:return 0;}}
  static const char digits[]="1234567890",shifted[]="!\"\xb7$%&/()=";
@@ -1118,6 +1120,7 @@ static void edit_key(u8 k,int e0){
    default:return;
   }
  }
+ if(x->npad){x->goal=0;type_char((u8)x->npad);return;}
  switch(k){
   case 0x4b:if(has_sel()&&!ext)move_to(sel_a(),0);else if(x->cur)move_to(x->cur-1,ext);return;
   case 0x4d:if(has_sel()&&!ext)move_to(sel_b(),0);else if(x->cur<x->len)move_to(x->cur+1,ext);return;
@@ -1185,6 +1188,8 @@ static u32 keys(void){
   if(k==0x38){if(e0)x->altgr=1;continue;}
   if(k==0xb8){x->altgr=0;continue;}
   if(k>=0x80)continue;
+  if(k==0x45&&!e0&&!x->ctrl){x->numoff=!x->numoff;continue;}
+  x->npad=x->ctrl?0:numerico(k,e0,(int)x->numoff,(int)x->shift);
   int fk=(k>=0x3b&&k<=0x44)||k==0x57||k==0x58;
   /* A list of the format bar takes them too. */
   if(x->pop){if(fk){pop_close();}else{pop_key(k);continue;}}

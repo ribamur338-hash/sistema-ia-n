@@ -124,9 +124,15 @@ static u8 uscan(u8 key) {
 	/* 2026-11-27: Insert, Home, Page Up, Delete, End, Page Down (the editor uses them; they were lost). */
 	case 70: return 0x37;   /* Print Screen (E0 37), for Herramientas > Captura de pantalla */
 	case 73: return 0x52; case 74: return 0x47; case 75: return 0x49; case 76: return 0x53; case 77: return 0x4f; case 78: return 0x51;
+	/* 2026-12-23: the numeric keypad (it was lost): Num Lock, / * - + Enter, 1-9, 0 and the point. */
+	case 83: return 0x45; case 84: return 0x35; case 85: return 0x37; case 86: return 0x4a; case 87: return 0x4e; case 88: return 0x1c;
+	case 89: return 0x4f; case 90: return 0x50; case 91: return 0x51; case 92: return 0x4b; case 93: return 0x4c; case 94: return 0x4d;
+	case 95: return 0x47; case 96: return 0x48; case 97: return 0x49; case 98: return 0x52; case 99: return 0x53;
 	default: return 0;
 	}
 }
+/* The keys that go with 0xE0 before them. */
+static int ue0(u8 k) { return (k >= 73 && k <= 82) || k == 70 || k == 84 || k == 88; }
 /* F1-F12 and the arrows also go to the "teclas" ring (include/teclas.h). */
 static void tspecial(u8 k) {
 	u8 code = k >= 58 && k <= 69 ? (u8)(TK_F1 + k - 58) : k == 79 ? TK_RIGHT : k == 80 ? TK_LEFT : k == 81 ? TK_DOWN : k == 82 ? TK_UP : 0;
@@ -180,13 +186,13 @@ static void ureport(volatile struct UhDev *d, const volatile u8 *b, u32 n) {
 		for (u32 i = 2; i < 8; i++) if (b[i] && b[i] < 4) return;
 		static const u8 mods[8] = {0x1d, 0x2a, 0x38, 0x00, 0x1d, 0x36, 0x38, 0x00};
 		for (u32 i = 0; i < 8; i++) if (((b[0] ^ d->previous[0]) & (1u << i)) && mods[i]) { if (i >= 4 && i != 5) ukey(0xe0); ukey(mods[i] | ((b[0] & (1u << i)) ? 0 : 0x80)); }
-		for (u32 i = 2; i < 8; i++) { u8 k = d->previous[i], s = uscan(k); if (k && s && !uhas(b, k)) { if ((k >= 73 && k <= 82) || k == 70) ukey(0xe0); ukey(s | 0x80); } }
+		for (u32 i = 2; i < 8; i++) { u8 k = d->previous[i], s = uscan(k); if (k && s && !uhas(b, k)) { if (ue0(k)) ukey(0xe0); ukey(s | 0x80); } }
 		u8 old[8];
 		for (u32 i = 0; i < 8; i++) old[i] = d->previous[i];
-		for (u32 i = 2; i < 8; i++) { u8 k = b[i], s = uscan(k); if (k && s && !uhas(old, k)) { if ((k >= 73 && k <= 82) || k == 70) ukey(0xe0); ukey(s); tspecial(k);
+		for (u32 i = 2; i < 8; i++) { u8 k = b[i], s = uscan(k); if (k && s && !uhas(old, k)) { if (ue0(k)) ukey(0xe0); ukey(s); tspecial(k);
 			/* A USB keyboard does not repeat by itself: the last key pressed repeats from usb_tick while held
 			 * (2026-11-19: holding Backspace deleted one letter). Not Enter, Esc, Tab, Caps Lock or F1-F12. */
-			if (k != 40 && k != 41 && k != 43 && k != 57 && !(k >= 58 && k <= 69)) { REP_KEY = k; REP_AT = K->ticks() + 500; } } }
+			if (k != 40 && k != 41 && k != 43 && k != 57 && k != 83 && k != 88 && !(k >= 58 && k <= 69)) { REP_KEY = k; REP_AT = K->ticks() + 500; } } }
 		if (REP_KEY && !uhas(b, (u8)REP_KEY)) REP_KEY = 0;
 		for (u32 i = 0; i < 8; i++) d->previous[i] = b[i];
 		return;
@@ -698,7 +704,7 @@ static void usb_tick(void) {
 		for (u32 i = 0; i < 32; i++) { struct UhTrb e; if (!uevent(h, &e)) break; uasync(h, &e); }
 	}
 	/* The held key: after half a second, 30 times a second, as a PS/2 keyboard does by itself. */
-	if (REP_KEY) { u64 t = K->ticks(); if (t >= REP_AT) { u8 k = (u8)REP_KEY, s = uscan(k); if ((k >= 73 && k <= 82) || k == 70) ukey(0xe0); if (s) ukey(s); tspecial(k); REP_AT = t + 33; } }
+	if (REP_KEY) { u64 t = K->ticks(); if (t >= REP_AT) { u8 k = (u8)REP_KEY, s = uscan(k); if (ue0(k)) ukey(0xe0); if (s) ukey(s); tspecial(k); REP_AT = t + 33; } }
 }
 /* "usb.buscar": new connections (enumeration waits), from the interface's loop. */
 static void uvrecover(void);

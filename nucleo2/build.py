@@ -103,7 +103,7 @@ def module(folder):
 mods = []
 # New modules go after the others (2026-11-21): in alphabetical order one would move every slot after it, and the
 # update by parts would carry all those modules again.
-NUEVOS = ['linux', 'audio', 'video', 'voz', 'wifi', 'grabar', 'util', 'cuatro', 'traza', 'puertos', 'procesos', 'remoto', 'bloques', 'cartas', 'herram', 'hoja', 'qbasic', 'agenda', 'claude', 'codex', 'acceso', 'libro']
+NUEVOS = ['linux', 'audio', 'video', 'voz', 'wifi', 'grabar', 'util', 'cuatro', 'traza', 'puertos', 'procesos', 'remoto', 'bloques', 'cartas', 'herram', 'hoja', 'qbasic', 'agenda', 'claude', 'codex', 'acceso', 'libro', 'pantalla', 'volumen', 'termico']
 for folder in sorted((R / 'modulos').iterdir(), key=lambda f: (NUEVOS.index(f.name) + 1 if f.name in NUEVOS else 0, f.name)):
     if folder.is_dir() and any(folder.glob('*.c')):
         name = (folder.name.upper() + '.MOD').encode()
@@ -195,6 +195,17 @@ def slotted(entries, slot=65536, room=65536):
     body = table + bytes(at - 64 - len(table)) + blob
     return struct.pack('<QIII', parche.PACK_MAGIC, 64 + len(body), parche.fnv(body), len(entries)).ljust(64, b'\0') + body
 pack = slotted(mods)
+# 2026-12-23: with ACCESO, AUDIO and IA grown, the slots no longer fit. Then the modules go one after another (4 KiB apart); a PC
+# that is already installed is updated in place with hp_montar.py + parte_de.py, which move only what changed.
+if len(pack) > 28640 * 512:
+    INSTALLED = {}
+    def juntos(entries, step=4096):
+        at = (64 + 20 * len(entries) + step - 1) // step * step; table, blob = b'', b''
+        for name, data in entries:
+            table += name.ljust(12, b'\0') + struct.pack('<II', at + len(blob), len(data)); blob += data + bytes(-len(data) % step)
+        body = table + bytes(at - 64 - len(table)) + blob
+        return struct.pack('<QIII', parche.PACK_MAGIC, 64 + len(body), parche.fnv(body), len(entries)).ljust(64, b'\0') + body
+    pack = juntos(mods); print('paquete sin huecos:', len(pack), 'de', 28640 * 512)
 assert parche.parse(pack) == [(n, d) for n, d in mods]
 if len(pack) > 28640 * 512:
     for n, d in mods: print(f'  {n.decode()}: {len(d)} bytes')

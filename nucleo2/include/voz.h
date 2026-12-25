@@ -23,5 +23,8 @@ struct Voz {
 	 * (making it, its sound, the wait before it and any silence), lines of text; the oldest go when it is full. */
 	const char *registro;
 	volatile u32 registro_n;
+	/* Version 4 (2026-12-24: Tomás, the voice program, is a man and Lucía, the AI, a woman): this text with this voice
+	 * (0 man, 1 woman), leaving "mujer", which is what decir() uses (the book reader's), as it was. */
+	int (*decir_con)(const char *texto_utf8, u32 mujer);
 };
 #endif

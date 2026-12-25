@@ -52,6 +52,10 @@ static int v_desc(char *o,const char *base){
  v_ficha(o,base,".txt");if(dir_find(o)!=DISCO_NADA)return 1;
  u32 e=m_len(base);while(e&&base[e-1]!='.')e--;if(e<2)return 0;
  char b[96];if(e-1>=sizeof(b))return 0;memcpy(b,base,e-1);b[e-1]=0;v_ficha(o,b,".txt");return dir_find(o)!=DISCO_NADA;}
+/* The rules it found by practising (ojo_reglas.h); vista_cand: one more, on trial, in turn vista_turno. */
+static char vista_reg[2400];static u32 vista_regn;static const char *vista_cand;static u32 vista_turno;
+static u32 eo_mezcla(char *reg,u32 n,const char *cand,u32 tries);
+static void vista_reglas(struct Disk *d){vista_regn=v_read(d,"IA/Vision/reglas.txt",(u8 *)vista_reg,2000);while(vista_regn&&vista_reg[vista_regn-1]!='\n')vista_regn--;vista_reg[vista_regn]=0;}
 static void vista_hints(void){
  vista_hint[0]=0;struct Disk d;if(!disk_open(&d))return;u32 P=OJO.proj;float best[2]={0.80f,0.80f};char bn[2][96];bn[0][0]=bn[1][0]=0;
  const char *skip=vista_skip?v_base(vista_skip):"";
@@ -60,6 +64,7 @@ static void vista_hints(void){
   char b[96];u32 bl=L-17;memcpy(b,e->name+10,bl);b[bl]=0;if(same(b,skip))continue;u64 lba=e->lba;
   if(!blk(&d,BUF,lba,(P*4+511)/512,0))continue;float c=dot(vista_huella,(const float *)BUF,P);
   if(c>best[0]){best[1]=best[0];memcpy(bn[1],bn[0],96);best[0]=c;memcpy(bn[0],b,96);}else if(c>best[1]){best[1]=c;memcpy(bn[1],b,96);}}
+ vista_reglas(&d);if(vista_cand)vista_regn=eo_mezcla(vista_reg,vista_regn,vista_cand,vista_turno);
  u32 k=0;for(u32 j=0;j<2;j++){if(!bn[j][0])continue;char f[100];v_desc(f,bn[j]);u8 t[760];u32 n=v_read(&d,f,t,750);if(!n)continue;
   k=fmt_s(vista_hint,k,"- ");memcpy(vista_hint+k,t,n);k+=n;vista_hint[k++]='\n';}
  vista_hint[k]=0;disk_close(&d);

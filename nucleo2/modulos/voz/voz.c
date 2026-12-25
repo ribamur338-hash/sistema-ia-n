@@ -33,10 +33,9 @@ static int reg_n_room(u32 n) {   /* full: the oldest half goes, from a line's st
 	return 1;
 }
 /* ---- The voice model, read whole from the disk; onnx.c keeps its own copy of the weights ---- */
-static struct Onnx *model; static int model_of = -1;
+static struct Onnx *model, *models[2];   /* both stay read: two take turns to speak (2026-12-24) */
 static int load_model(u32 mujer) {
-	if (model && model_of == (int)mujer) return 1;
-	model = 0; model_of = -1;   /* the previous one stays allocated: switching voices is rare */
+	model = models[mujer]; if (model) return 1;
 	struct Disco *d = (struct Disco *)K->find("disco"); if (!d) { K->run("disco", ""); d = (struct Disco *)K->find("disco"); }
 	if (!d || d->magic != DISCO_MAGIC || !d->abrir()) { put_err("No se abre el disco de datos"); return 0; }
 	const char *want = mujer ? "Voz/mujer.onnx" : "Voz/hombre.onnx"; int e = -1;
@@ -50,7 +49,7 @@ static int load_model(u32 mujer) {
 	if (ok) model = onnx_load(buf, (size_t)bytes);
 	K->free(buf, pages);
 	if (!model) { put_err(ok ? "La voz no se puede leer (ONNX)" : "Error de lectura de la voz"); return 0; }
-	model_of = (int)mujer; return 1;
+	models[mujer] = model; return 1;
 }
 extern char path_home[];
 static const char *path_home_ext(void) { return path_home; }
@@ -107,7 +106,7 @@ static void reg_s(const char *s) { u32 n = 0; while (s[n]) n++; reg_add(s, n); }
 static void reg_d(u64 v) { char b[24]; int n = 0; do b[n++] = (char)('0' + v % 10); while (v /= 10); char o[24]; int j = 0; while (n) o[j++] = b[--n]; reg_add(o, (u32)j); }
 static void reg_time(void) { u8 r[6]; K->rtc(r); char o[12]; o[0] = '['; o[1] = (char)('0' + r[3] / 10); o[2] = (char)('0' + r[3] % 10); o[3] = ':'; o[4] = (char)('0' + r[4] / 10); o[5] = (char)('0' + r[4] % 10); o[6] = ':'; o[7] = (char)('0' + r[5] / 10); o[8] = (char)('0' + r[5] % 10); o[9] = ']'; o[10] = ' '; reg_add(o, 11); }
 static void fifo_clear(void) { if (!feed_on) return; f_flush = 1; while (f_flush) K->dormir(2); }
-static volatile u32 stop, busy, have_text; static char text[8192];
+static volatile u32 stop, busy, have_text, con; static char text[8192];
 #define MAXIDS 4000
 static int64_t ids[MAXIDS]; static u32 nids;
 static void add(int64_t v) { if (nids < MAXIDS - 2) ids[nids++] = v; }
@@ -193,7 +192,7 @@ static void voz_task(void *arg) {
 		while (!have_text) K->dormir(20);
 		have_text = 0; stop = 0;
 		u64 t0 = K->ticks(); int ok = espeak_ready(); e9("[voz: espeak "); e9(ok ? "bien" : V.error); e9(", "); e9n(K->ticks() - t0); e9(" ms]\n");
-		if (ok) { t0 = K->ticks(); ok = load_model(V.mujer); e9("[voz: modelo "); e9(ok ? "bien" : V.error); e9(", "); e9n(K->ticks() - t0); e9(" ms]\n"); }
+		if (ok) { t0 = K->ticks(); ok = load_model(con) || load_model(!con); e9("[voz: modelo "); e9(ok ? con ? "mujer" : "hombre" : V.error); e9(", "); e9n(K->ticks() - t0); e9(" ms]\n"); }
 		if (ok) { V.error[0] = 0; speak(text); }
 		while (!stop && !have_text && (fifo_len() || AU->en_cola())) K->dormir(20);
 		if (stop) { fifo_clear(); AU->vaciar(); }
@@ -201,7 +200,7 @@ static void voz_task(void *arg) {
 	}
 }
 static int task_on;
-static int v_decir(const char *t) {
+static int v_decir_con(const char *t, u32 mujer) {
 	AU = (struct Audio *)K->find("audio"); if (!AU) { K->run("audio", ""); AU = (struct Audio *)K->find("audio"); }
 	if (!AU || AU->magic != AUDIO_MAGIC || !AU->listo) { put_err("No hay sonido (AUDIO.MOD)"); return 0; }
 	if (busy) { stop = 1; while (busy && !have_text) K->dormir(5); }
@@ -209,22 +208,23 @@ static int v_decir(const char *t) {
 	u32 j = 0; while (t[j] && j < sizeof text - 1) { text[j] = t[j]; j++; }
 	text[j] = 0;
 	{ u64 now = K->ticks(); reg_time(); reg_s("decir "); reg_d(j); reg_s(" letras"); if (t_end && now > t_end) { reg_s(", "); reg_d(now - t_end); reg_s(" ms despues de acabar lo anterior"); } reg_s("\n"); t_decir = now; }
-	busy = 1; have_text = 1;
+	con = mujer ? 1 : 0; busy = 1; have_text = 1;
 	if (!feed_on) { u64 pg = ((u64)FIFO * 2 + 4095) / 4096; fifo = K->alloc(pg); if (fifo && K->tarea(feeder, 0, 16) >= 0) feed_on = 1; }
 	if (!task_on) { if (K->tarea(voz_task, 0, 256) < 0) { busy = 0; have_text = 0; put_err("No hay sitio para otra tarea"); return 0; } task_on = 1; }
 	return 1;
 }
+static int v_decir(const char *t) { return v_decir_con(t, V.mujer); }
 static int v_repetir(void) {
 	if (!text[0]) return 0;
 	static char again[sizeof text]; u32 i = 0; while (text[i]) { again[i] = text[i]; i++; } again[i] = 0;
-	return v_decir(again);
+	return v_decir_con(again, con);
 }
 static void v_callar(void) { if (busy) { stop = 1; while (busy) K->dormir(5); } }
 static u32 v_hablando(void) { return busy; }
 static void v_elegir(u32 m) { V.mujer = m ? 1 : 0; }
 static void start(void) {
 	if (V.magic == VOZ_MAGIC) return;
-	V.magic = VOZ_MAGIC; V.version = 3; V.registro = reg; V.repetir = v_repetir; V.velocidad = 125;   /* 2026-12-21, user: "es muy rapida": 25 % slower */
+	V.magic = VOZ_MAGIC; V.version = 4; V.decir_con = v_decir_con; V.registro = reg; V.repetir = v_repetir; V.velocidad = 125;   /* 2026-12-21, user: "es muy rapida": 25 % slower */
 	V.decir = v_decir; V.callar = v_callar; V.hablando = v_hablando; V.elegir = v_elegir;
 	K->publish("voz", (u64)&V);
 	K->keep();

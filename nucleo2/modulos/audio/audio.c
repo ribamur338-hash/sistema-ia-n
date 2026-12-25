@@ -254,16 +254,19 @@ static int stream_start(void) {
 #define RING_IN 131072u
 #define CAP (16000u * 32)
 static u8 *ring_in; static volatile u64 *bdl_in; static u32 sd_in, last_in, listening;
-static short *cap; static volatile u64 cap_w, cap_r;
+static short *cap, *cap_o; static volatile u64 cap_w, cap_r;
+static short played[4096]; static u32 pl_w, pl_r;   /* what was played, 16 kHz mono, waiting for the mic samples of its time */
+static int next_played(void) { if (pl_w - pl_r > 1600) pl_r = pl_w - 320; return pl_r != pl_w ? played[pl_r++ & 4095] : 0; }
 static int acc, acc_n, peak, peak_n;
 /* The laptop's own microphone (MICAMD.MOD, 2026-12-22), used unless something is plugged in the jack. */
 static struct MicInt *MI; static u32 jack, mi_last, mi_skip; static int mi_dc;
 static void mi_name(void) { u32 n = append(A.micro, 0, 48, "microfono interno"); (void)n; }
+static int cap_ready(void) { if (!cap) { cap = K->alloc(CAP * 4 / 4096 + 1); cap_o = cap + CAP; } return cap != 0; }
 static int a_escuchar(u32 on) {
 	if (!A.listo || !A.entrada) return 0;
 	if (!on && listening == 2) { listening = 0; MI->encender(0); return 1; }
 	if (on && !listening && MI && !(jack && (in_pc & 4) && verb(in_cad, in_pin, 0xf09, 0) >> 31)) {
-		if (!cap && !(cap = K->alloc(CAP * 2 / 4096 + 1))) { fail("Sin memoria para el microfono"); return 0; }
+		if (!cap_ready()) { fail("Sin memoria para el microfono"); return 0; }
 		if (!MI->encender(1)) { fail("El microfono interno no arranca"); return 0; }
 		mi_name(); A.enchufado = 1; mi_last = 0; mi_skip = 12800; acc = acc_n = peak = peak_n = 0; listening = 2; return 1;
 	}
@@ -271,7 +274,7 @@ static int a_escuchar(u32 on) {
 	if (!on) { if (listening) { w8(sd_in, r8(sd_in) & ~2); listening = 0; } return 1; }
 	if (listening) return 1;
 	if (!ring_in) {
-		ring_in = K->alloc(RING_IN / 4096); bdl_in = K->alloc(1); if (!cap) cap = K->alloc(CAP * 2 / 4096 + 1);
+		ring_in = K->alloc(RING_IN / 4096); bdl_in = K->alloc(1); cap_ready();
 		if (!ring_in || !bdl_in || !cap || (u64)ring_in + RING_IN > 0x100000000ull || (u64)bdl_in >= 0x100000000ull) { fail("Sin memoria baja para el microfono"); ring_in = 0; return 0; }
 		for (u32 i = 0; i < 8; i++) { bdl_in[i * 2] = (u64)ring_in + i * (RING_IN / 8); bdl_in[i * 2 + 1] = RING_IN / 8; }
 	}
@@ -290,7 +293,7 @@ static int a_escuchar(u32 on) {
 /* 48 kHz stereo to 16 kHz mono: both channels and three samples averaged (speech has nothing above 8 kHz to fold). */
 static void hear(int v) {
 	v = v * (int)(A.vol_mic * A.vol_mic * 256 / 2500) / 256; if (v > 32767) v = 32767; if (v < -32767) v = -32767;
-	cap[cap_w % CAP] = (short)v; cap_w++;
+	cap[cap_w % CAP] = (short)v; cap_o[cap_w % CAP] = (short)next_played(); cap_w++;
 	int a = v < 0 ? -v : v; if (a > peak) peak = a;
 	if (++peak_n == 1600) { A.nivel = (u32)peak; peak = peak_n = 0; }
 }
@@ -320,20 +323,25 @@ static void input_tick(void) {
 		}
 	}
 }
-static u32 a_oir(short *pcm, u32 max) {
+static u32 a_oir2(short *pcm, short *loud, u32 max) {
 	if (!cap) return 0;
 	u64 w = cap_w;
 	if (w - cap_r > CAP - 1600) cap_r = w - (CAP - 1600);
 	u32 n = 0;
-	while (cap_r < w && n < max) pcm[n++] = cap[cap_r++ % CAP];
+	while (cap_r < w && n < max) { if (loud) loud[n] = cap_o[cap_r % CAP]; pcm[n++] = cap[cap_r++ % CAP]; }
 	return n;
 }
+static u32 a_oir(short *pcm, u32 max) { return a_oir2(pcm, 0, max); }
 /* From the clock, every 2 ms: how far the card has played; what it played becomes silence. */
 static void tick(void) {
 	if (!A.listo) return;
 	if (listening) input_tick();
 	u32 p = r32(sd + 4) % RING;
 	u32 d = (p + RING - last_lpib) % RING; last_lpib = p; abs_read += d;
+	if (listening) {
+		static int sum; static u32 three;
+		for (u64 a = abs_zero & ~3ull; a + 4 <= (abs_read & ~3ull); a += 4) { const short *s = (const short *)(ring + (u32)(a % RING)); sum += s[0] + s[1]; if (++three == 3) { played[pl_w++ & 4095] = (short)(sum / 6); sum = 0; three = 0; } }
+	}
 	while (abs_zero < abs_read) { u32 at = (u32)(abs_zero % RING); u32 k = RING - at; if (k > abs_read - abs_zero) k = (u32)(abs_read - abs_zero); zero(ring + at, k); abs_zero += k; }
 }
 
@@ -376,6 +384,10 @@ static void ajustes_leer(void) {
 	static u8 t[512]; u32 e = d->buscar(AJUSTES), n = e == DISCO_NADA || d->dir[e].bytes > 500 || !d->leer(d->dir[e].lba, t, 1) ? 0 : (u32)d->dir[e].bytes; d->cerrar();
 	for (u32 i = 0; i + 10 < n; i++) if (!i || t[i - 1] == '\n') { u32 j = i, v = 0; while (j < n && t[j] != '=') j++; if (++j >= n || t[j] < '0' || t[j] > '9') continue;
 		while (j < n && t[j] >= '0' && t[j] <= '9' && v < 1000) v = v * 10 + t[j++] - '0'; if (t[i] == 'a') a_volumen(v); else if (t[i] == 'm') a_volumen_mic(v); }
+	/* 2026-12-23, user: "el micro y sonido han de estar encendido siempre por defecto": silence lasts until the machine
+	 * is switched off, not longer (a blind person could not put the sound back). */
+	if (A.vol < 10) A.vol = 80;
+	if (A.vol_mic < 10) A.vol_mic = 50;
 }
 
 /* ---- WAV files in their own task ---- */
@@ -461,7 +473,7 @@ static void tone(struct Audio *a) {
 
 static int start(void) {
 	if (A.magic == AUDIO_MAGIC) return A.listo;
-	zero(&A, sizeof A); A.magic = AUDIO_MAGIC; A.version = 3; A.vol = 80; A.vol_mic = 50; A.volumen_mic = a_volumen_mic; A.guardar = a_guardar; ajustes_leer();
+	zero(&A, sizeof A); A.magic = AUDIO_MAGIC; A.version = 4; A.oir2 = a_oir2; A.vol = 80; A.vol_mic = 50; A.volumen_mic = a_volumen_mic; A.guardar = a_guardar; ajustes_leer();
 	A.escuchar = a_escuchar; A.oir = a_oir;
 	A.escribir = a_escribir; A.en_cola = a_en_cola; A.vaciar = a_vaciar; A.volumen = a_volumen; A.tocar = a_tocar; A.parar = a_parar; A.sonando = a_sonando;
 	/* The speakers and headphones first, on any controller; HDMI only if there is nothing else. */

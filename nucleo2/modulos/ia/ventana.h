@@ -45,6 +45,16 @@ static u32 w_index(const char *t,u32 n,u32 cols,u32 trow,u32 tcol){
  return res==~0u?n:res;
 }
 static void w_copy(u32 a,u32 b);   /* ia/copiar.h */
+/* ---- The question in a task of its own (2026-12-24, user: "mientras lee, piensa o escribe no funciona nada mas") ----
+ * The window goes on with its keys, mouse and voice, and can be left while the AI answers. Only the window draws: the
+ * task leaves its text and its status here (wq_dirty, wq_st) and the window's loop paints them (w_pump).
+ * wq_owner = 1: the window was left first, and the task gives the AI back when it ends (srv_tail, ia.c). */
+#define WQ_PAGES 256u
+static volatile u32 wq_busy,wq_owner,wq_dirty,wq_id,wq_st;static u32 wq_ca,wq_cb;static char wq_line[204],wq_status[160];static u8 *wq_stack;
+static int w_in_ask(void){return wq_busy&&K->tarea_actual()==wq_id;}
+static void wq_e9(const char *s){while(*s)__asm__ volatile("outb %0,$0xe9"::"a"(*s++));}   /* debug console, as ACCESO */
+static u64 wq_lock(void){u64 f;__asm__ volatile("pushfq\npopq %0\ncli":"=r"(f)::"memory");return f;}
+static void wq_unlock(u64 f){if(f&0x200)__asm__ volatile("sti":::"memory");}
 static void w_save_conv(void);
 static u32 w_pack(u32 c){return (((c>>16)&255)*((1u<<V->rs)-1)/255)<<V->rp|(((c>>8)&255)*((1u<<V->gs)-1)/255)<<V->gp|((c&255)*((1u<<V->bs)-1)/255)<<V->bp;}
 static void w_px(u32 x,u32 y,u32 c){if(x>=V->width||y>=V->height)return;if(S->wtgt){S->wtgt[(u64)y*V->width+x]=c;return;}volatile u8 *p=(void *)(V->virt+(u64)y*V->pitch+(u64)x*(V->bpp/8));for(u32 i=0;i<V->bpp/8;i++)p[i]=(u8)(c>>(i*8));}
@@ -179,6 +189,7 @@ static void sc_panel(void){
 }
 static void sc_status(const char *t){t=idioma_tr(K,t);u32 k=0;for(;k+1<sizeof(S->wstat)&&t[k];k++)S->wstat[k]=t[k];S->wstat[k]=0;sc_panel();}
 static void w_paint_text(void){
+ if(w_in_ask()){wq_dirty=1;return;}
  if(S->wmode){sc_panel();return;}
  u32 s=W_S,W=V->width,H=V->height;s32 top=(s32)(W_TH+s),bottom=(s32)(H-W_IH-W_SH);if(bottom<=top)return;
  const char *T=W_TEXT;u32 cols=(W-64*s)/(8*s)*3/4,padx=12*s,pady=8*s,gap=10*s;if(cols<16)cols=16;
@@ -201,12 +212,15 @@ static void w_paint_text(void){
 }
 static void win_byte(u32 b){
  char *T=W_TEXT;
- if(S->wlen+4>=W_BYTES){WP->sel=0;WP->drag=0;u32 cut=S->wlen/2;while(cut<S->wlen&&T[cut]!=' '&&T[cut]!='\n')cut++;u32 k=S->wlen-cut;for(u32 i=0;i<k;i++)T[i]=T[cut+i];S->wlen=k;}
+ if(S->wlen+4>=W_BYTES){u64 lf=wq_lock();wq_cb=0;WP->sel=0;WP->drag=0;u32 cut=S->wlen/2;while(cut<S->wlen&&T[cut]!=' '&&T[cut]!='\n')cut++;u32 k=S->wlen-cut;for(u32 i=0;i<k;i++)T[i]=T[cut+i];S->wlen=k;wq_unlock(lf);}
  T[S->wlen++]=(char)b;
+ if(w_in_ask()){wq_dirty=1;return;}
  if(S->sink==TO_WINDOW&&S->tsc_hz&&tsc()-S->drawn>S->tsc_hz/2)w_paint_text();
 }
 static void win_text(const char *t){while(*t)win_byte((u8)*t++);}
-static void w_status(const char *t){if(S->wmode){sc_status(t);return;}t=idioma_tr(K,t);u32 s=W_S,y=V->height-W_SH;w_ptr_hide();w_rect(0,y,V->width,W_SH,W_BAR);w_str(14*s,y+(W_SH-16*s)/2,t,W_SOFT,W_BAR,(V->width-28*s)/(8*s));w_ptr_show();}
+static void w_status(const char *t){
+ if(w_in_ask()){u32 k=0;wq_st=0;for(;k+1<sizeof(wq_status)&&t[k];k++)wq_status[k]=t[k];wq_status[k]=0;wq_st=1;return;}
+ if(S->wmode){sc_status(t);return;}t=idioma_tr(K,t);u32 s=W_S,y=V->height-W_SH;w_ptr_hide();w_rect(0,y,V->width,W_SH,W_BAR);w_str(14*s,y+(W_SH-16*s)/2,t,W_SOFT,W_BAR,(V->width-28*s)/(8*s));w_ptr_show();}
 static void w_input(const char *q,u32 n){
  if(S->wmode){sc_input(q,n);return;}
  u32 s=W_S,y=V->height-W_IH-W_SH,cols=(V->width-44*s)/(8*s),shown,from=w_from(q,cols,&shown);(void)n;w_ptr_hide();
@@ -263,6 +277,7 @@ static int w_mouse(void){
  return down&&p->y<W_TH&&p->x>=V->width-44*W_S;
 }
 static void w_ready(void){
+ if(wq_busy){w_status(wq_status);return;}
  char m[160];u32 k=0;
  if(!any_loaded())k=fmt_s(m,k,"Las IAs est\xa0n apagadas: enciende una con su bot\xa2n en Inicio. Esc cierra.");
  else if(S->last_gen||S->last_read){k=fmt(m,k,S->last_gen/100);m[k++]=',';k=fmt(m,k,S->last_gen/10%10);k=fmt_s(m,k," palabras/s; pregunta le\xa1" "da en ");k=fmt(m,k,S->last_read/100);m[k++]=',';k=fmt(m,k,S->last_read/10%10);k=fmt_s(m,k,S->wmode?" s. Esc cierra.":" s. Flechas: subir y bajar. Esc cierra.");}
@@ -271,13 +286,37 @@ static void w_ready(void){
 }
 /* While Chinese is being composed, its characters to choose in the status line (include/teclado.h). */
 static void w_cands(const char *q,u32 n){static u32 shown;char c[80];if(tecla_candidatos(K,q,n,c,sizeof(c))){w_status(c);shown=1;}else if(shown){shown=0;w_ready();}}
-/* Asks and shows the answer; keys pressed meanwhile stop it and are not kept. */
+/* The task: the question on a stack of its own, and the AI given back if the window is no longer there. */
+static void run_bg(void (*fn)(void),u64 top);static void srv_tail(void);
+__attribute__((used,noinline,force_align_arg_pointer)) static void wq_run(void){ask(wq_line,TO_WINDOW);win_text("\n\n");S->sink=TO_CONSOLE;w_save_conv();}
+static void wq_task(void *arg){
+ (void)arg;wq_id=K->tarea_actual();wq_e9("[ia: pregunta]\n");run_bg(wq_run,(u64)wq_stack+WQ_PAGES*4096ull);
+ u64 f=wq_lock();u32 mine=wq_owner;wq_owner=0;wq_busy=0;wq_dirty=1;SRV.respondiendo=0;wq_unlock(f);
+ /* A program it was asked to open, with nobody there to see it any more: not opened over something else. */
+ wq_e9(mine?"[ia: contestada sin ventana]\n":"[ia: contestada]\n");
+ if(mine){if(!SRV.burbuja&&!w_guardada)S->after[0]=0;srv_tail();}
+}
+static int wq_start(const char *q){
+ if(!KAPI_HAS(K,tarea_fin))return 0;if(!wq_stack)wq_stack=K->alloc(WQ_PAGES);if(!wq_stack)return 0;
+ u32 k=0;for(;k<sizeof(wq_line)-1&&q[k];k++)wq_line[k]=q[k];wq_line[k]=0;
+ k=fmt_s(wq_status,0,"La IA est\xa0 pensando... (Esc la detiene)");wq_status[k]=0;
+ SRV.parar=0;wq_owner=0;wq_id=~0u;wq_ca=wq_cb=0;wq_st=wq_dirty=1;SRV.respondiendo=1;wq_busy=1;
+ if(K->tarea(wq_task,0,16)>=0)return 1;
+ wq_busy=0;wq_st=0;SRV.respondiendo=0;return 0;
+}
+/* What the task left to show, twice a second at most while it writes. */
+static void w_pump(void){
+ if(wq_st){wq_st=0;w_status(wq_status);}
+ if(wq_dirty&&(!wq_busy||tsc()-S->drawn>S->tsc_hz/2)){wq_dirty=0;w_paint_text();}
+}
+/* Asks; the answer comes while the window goes on. With no task to be had, as before: any key stops it. */
 static void w_ask(char *q){
  S->whide=0;
  win_byte('>');win_byte(' ');win_text(q);win_text("\n\n");w_input("",0);w_paint_text();
+ if(wq_start(q))return;
  w_status("La IA est\xa0 pensando... una tecla la detiene");S->sink=TO_WINDOW;
  /* The engine turns the typed text to UTF-8 and answers through win_byte. */
- ask(q,TO_WINDOW);win_text("\n\n");S->sink=TO_CONSOLE;w_paint_text();w_ready();w_save_conv();
+ ask(q,TO_WINDOW);win_text("\n\n");S->sink=TO_CONSOLE;w_paint_text();w_ready();w_save_conv();scan_drop();
 }
 enum {WIN_CONSOLE,WIN_LAMA,WIN_INICIO};
 static void after_launch(void); /* ia/herramientas.h */
@@ -286,8 +325,9 @@ static void after_launch(void); /* ia/herramientas.h */
 #include "../../include/acceso.h"
 static struct Acceso *w_acceso(void){struct Acceso *a=0;LET_IN(a=(struct Acceso *)K->find("acceso"));return a&&a->magic==ACCESO_MAGIC?a:0;}
 static void win_run(u32 from){
+ u32 bur=SRV.burbuja;SRV.burbuja=0;
  if(!w_memory()){text("IA: sin pantalla grafica o sin memoria\n");return;}
- S->silent=1;S->wbig=0;S->whide=0;S->wstat[0]=0;u32 back=from==WIN_LAMA&&w_guardada;w_lama=from==WIN_LAMA;w_guardada=0;LET_IN(K->publish("ia.minimizada",0));if(!back)S->wlen=0;S->wscroll=0;S->last_gen=S->last_read=0;
+ wq_e9(wq_busy?"[ia: ventana vuelve]\n":"[ia: ventana]\n");S->silent=1;S->wbig=0;S->whide=0;S->wstat[0]=0;u32 back=from==WIN_LAMA&&w_guardada;w_lama=from==WIN_LAMA;w_guardada=0;LET_IN(K->publish("ia.minimizada",0));if(!back&&!bur&&!wq_busy)S->wlen=0;S->wscroll=0;if(!wq_busy&&!bur)S->last_gen=S->last_read=0;
  struct WinPtr *p=WP;memset(p,0,sizeof(*p));p->x=MOUSE&&MOUSE->ready?(u32)MOUSE->x:V->width/2;p->y=MOUSE&&MOUSE->ready?(u32)MOUSE->y:V->height/2;p->buttons=MOUSE?MOUSE->buttons:0;
  scan_drop();S->wtecla=0;tecla_nueva();
  /* From Inicio the screen is the picture: the interface has just drawn it with its box empty. */
@@ -296,44 +336,55 @@ static void win_run(u32 from){
  if(S->wmode)move(S->wpicture,S->wsaved,(u64)V->pitch*V->height);
  w_frame();w_input("",0);w_status("");
  calibrate();w_frame();w_input("",0);w_paint_text();w_ready();
- char q[204];u32 n=0,shift=0,dead=0;if(back){n=w_qn;move(q,w_q,sizeof(q));w_input(q,n);}u8 fkey=0;u64 seen=0;
+ char q[204];u32 n=0,shift=0,dead=0,busy=wq_busy,pend=0;q[0]=0;if(back||bur){n=w_qn;move(q,w_q,sizeof(q));w_input(q,n);}u8 fkey=0;u64 seen=0;u32 away=0;
  /* Sent from the Inicio box: the question is already asked. */
- if(from==WIN_INICIO&&any_loaded()){u32 k=0;for(;k<200&&SRV.pregunta[k];k++)q[k]=SRV.pregunta[k];q[k]=0;SRV.pregunta[0]=0;if(k)w_ask(q);q[0]=0;scan_drop();}
+ if(from==WIN_INICIO&&any_loaded()&&!wq_busy&&SRV.pregunta[0]){n=0;u32 k=0;for(;k<200&&SRV.pregunta[k];k++)q[k]=SRV.pregunta[k];q[k]=0;SRV.pregunta[0]=0;if(k)w_ask(q);q[0]=0;busy=wq_busy;}
  for(;;){
   /* The AI asked to open a program (abrir_programa): the window closes so it can open. */
-  if(S->after[0])break;
+  if(S->after[0]&&!wq_busy)break;
   (void)seen;
-  int leave=w_mouse();
+  w_pump();
+  if(busy&&!wq_busy){busy=0;w_pump();w_ready();if(wq_cb){u32 ca=wq_ca,cb=wq_cb;wq_cb=0;w_copy(ca,cb);}
+   if(S->after[0])break;
+   if(pend&&n&&any_loaded()){pend=0;S->wscroll=0;w_ask(q);busy=wq_busy;n=0;q[0]=0;}}
+  int leave=w_mouse(),closing=0;
+  /* Closed with its X: the answer is not wanted any more. */
+  if(leave&&wq_busy&&!w_guardada)SRV.parar=1;
+  {struct Acceso *ac=w_acceso();closing=ac&&ac->version>=3&&ac->cerrando;}
   if(S->wmode){struct Acceso *ac=w_acceso();
-   if(ac&&ac->cerrar){ac->cerrar=0;leave=1;}
-   else if(ac&&ac->nuevo&&any_loaded()){u32 k=0;for(;k<200&&ac->pregunta[k];k++)q[k]=ac->pregunta[k];q[k]=0;ac->nuevo=0;S->wscroll=0;w_ask(q);n=0;q[0]=0;scan_drop();continue;}}
+   if(ac&&ac->cerrar){ac->cerrar=0;leave=1;if(closing)away=1;else if(wq_busy)SRV.parar=1;}
+   else if(ac&&ac->nuevo&&any_loaded()&&!wq_busy){u32 k=0;for(;k<200&&ac->pregunta[k];k++)q[k]=ac->pregunta[k];q[k]=0;ac->nuevo=0;S->wscroll=0;w_ask(q);busy=wq_busy;n=0;q[0]=0;continue;}}
   for(int kk;(kk=scan_next())>=0;){
    u8 k=(u8)kk;
    if(k==0x2a||k==0x36){shift=1;continue;}if(k==0xaa||k==0xb6){shift=0;continue;}if(k>=0x80||k==0xe0)continue;
-   if(k==0x01){leave=1;break;}
+   /* Esc while it answers stops the answer; then, or closing to open something else, the window. */
+   if(k==0x01){if(wq_busy&&!SRV.parar&&!closing){SRV.parar=1;pend=0;w_status("Deteniendo la respuesta...");continue;}leave=1;break;}
    /* The function keys belong to the system: on Inicio they close the bubble and go on. */
-   if(S->wmode&&((k>=0x3b&&k<=0x44)||k==0x57||k==0x58)){fkey=k;leave=1;break;}
+   if(S->wmode&&((k>=0x3b&&k<=0x44)||k==0x57||k==0x58)){fkey=k;away=1;leave=1;break;}
    if(k==0x0f&&S->wmode){S->wbig=!S->wbig;S->wscroll=0;sc_panel();continue;}
    if(k==0x48||k==0x50){if(k==0x48)S->wscroll+=3;else S->wscroll=S->wscroll>3?S->wscroll-3:0;w_paint_text();continue;}
-   if(k==0x0e){if(n){u32 at=n;tecla_borra(q,&n,&at);q[n]=0;w_input(q,n);w_cands(q,n);}continue;}
+   if(k==0x0e){pend=0;if(n){u32 at=n;tecla_borra(q,&n,&at);q[n]=0;w_input(q,n);w_cands(q,n);}continue;}
    if(k==0x28){dead=1;continue;}
    if(k==0x1c){
     /* Chinese being composed: Enter keeps its letters (include/teclado.h). */
     if(tecla_intro()){w_input(q,n);w_ready();continue;}
-    if(!n||!any_loaded())continue;q[n]=0;S->wscroll=0;
-    w_ask(q);n=0;q[0]=0;scan_drop();break;
+    if(!n||!any_loaded())continue;q[n]=0;
+    if(wq_busy){pend=1;w_status("Te contesto en cuanto acabe con la anterior.");continue;}
+    S->wscroll=0;w_ask(q);busy=wq_busy;n=0;q[0]=0;break;
    }
-   u8 c=k==0x39?' ':k<0x36?W_KEY[shift][k]:0;if(!c)continue;if(dead){c=w_accent(c);dead=0;}
+   u8 c=k==0x39?' ':k<0x36?W_KEY[shift][k]:0;if(!c)continue;pend=0;if(dead){c=w_accent(c);dead=0;}
    /* In Russian the Latin keys write Cyrillic (include/teclado.h). */
    {u32 at=n;if(tecla_escribe(K,q,&n,&at,201,c)){q[n]=0;w_input(q,n);w_cands(q,n);}}
   }
   if(leave)break;
   LET_IN(__asm__ volatile("hlt"));
  }
- if(w_guardada){w_qn=n;q[n]=0;move(w_q,q,sizeof(q));LET_IN(K->publish("ia.minimizada",1));}w_lama=0;
+ /* Left to go somewhere else while it answers: Inicio opens the bubble again when the user is back. */
+ if(S->wmode&&away&&wq_busy)SRV.burbuja=1;
+ if(w_guardada||SRV.burbuja){w_qn=n;q[n]=0;move(w_q,q,sizeof(q));}if(w_guardada)LET_IN(K->publish("ia.minimizada",1));w_lama=0;
  w_screen(1);S->wmode=0;S->silent=0;keys_forget();
  /* Which function key closed it (set 1): the caller acts on it (F4 opens the lamas). A program the AI was
   * asked to open opens now (ia/herramientas.h, after_launch). */
- S->wtecla=fkey;
- after_launch();
+ S->wtecla=fkey;wq_e9(wq_busy?"[ia: ventana fuera, sigue contestando]\n":"[ia: ventana fuera]\n");
+ if(!wq_busy&&!SRV.burbuja)after_launch();
 }

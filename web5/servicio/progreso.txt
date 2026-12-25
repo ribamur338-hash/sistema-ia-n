@@ -1,1 +1,0 @@
-modulos.espera: 12 de 12 MiB (100 %), 2355 KiB/s, quedan 0 min 0 s TERMINADO

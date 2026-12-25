@@ -37,5 +37,8 @@ struct Audio {
 	volatile u32 vol_mic;
 	void (*volumen_mic)(u32 pct);
 	int (*guardar)(void);
+	/* Version 4 (2026-12-23, the voice mode hears while the system speaks: "para"): oir with, for each sample,
+	 * what the speakers were playing at that moment, so the system's own voice can be taken away from what it hears. */
+	u32 (*oir2)(short *pcm, short *altavoz, u32 max);
 };
 #endif

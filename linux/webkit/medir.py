@@ -14,6 +14,7 @@ def op(n, d=None):
     i = a.index(n); v = a[i + 1]; del a[i:i + 2]; return v
 nuevo = '--disco' in a; a = [x for x in a if x != '--disco']
 s, acel, foto, mon, mem, imagen = float(op('--s', 60)), op('--acel', 'whpx'), op('--foto'), op('--mon'), op('--m', '3G'), op('--imagen', str(P / 'SystemAI_NUCLEO2.img'))
+son = op('--son')   # a WAV with what the speakers play
 W = L / 'prueba'; D = W / 'wk_disco.raw'; log = W / 'wk_e9.log'
 img = bytearray(Path(imagen).read_bytes()); PACK = 0x9000 * 512
 n = struct.unpack_from('<I', img, PACK + 8)[0]
@@ -30,7 +31,7 @@ log.unlink(missing_ok=True)
 cpu = ['-accel', 'whpx,kernel-irqchip=off', '-cpu', 'host'] if acel == 'whpx' else ['-cpu', 'Haswell-noTSX']
 q = subprocess.Popen([r'C:\Program Files\qemu\qemu-system-x86_64.exe', '-machine', 'q35', *cpu, '-m', mem, '-display', 'none', '-debugcon', f'file:{log}', '-no-reboot', '-snapshot', '-object', f'filter-dump,id=fd,netdev=n0,file={W / "red.pcap"}', '-chardev', f'file,id=pf,path={W / "perfil.bin"}', '-device', 'isa-debugcon,iobase=0xea,chardev=pf',
     '-drive', f'file={D},format=raw,if=none,id=d0', '-device', 'ide-hd,drive=d0,bus=ide.0', '-netdev', 'user,id=n0,net=192.168.1.0/24,host=192.168.1.1,dhcpstart=192.168.1.100',
-    '-device', 'e1000,netdev=n0', '-device', 'qemu-xhci,id=x0', '-device', 'usb-kbd,bus=x0.0', '-device', 'usb-mouse,bus=x0.0', '-monitor', 'tcp:127.0.0.1:55557,server,nowait'], stderr=subprocess.PIPE)
+    '-device', 'e1000,netdev=n0', *(['-audiodev', f'wav,id=a0,path={son}', '-device', 'intel-hda', '-device', 'hda-duplex,audiodev=a0'] if son else []), '-device', 'qemu-xhci,id=x0', '-device', 'usb-kbd,bus=x0.0', '-device', 'usb-mouse,bus=x0.0', '-monitor', 'tcp:127.0.0.1:55557,server,nowait'], stderr=subprocess.PIPE)
 def orden(c):
     with socket.create_connection(('127.0.0.1', 55557)) as m: m.sendall((c + '\n').encode()); time.sleep(0.5)
 t0 = time.time(); at = 0; rest = ''
@@ -42,7 +43,7 @@ while time.time() - t0 < s and q.poll() is None:
     at += len(b); rest += b.decode('latin-1')
     *ls, rest = rest.split('\n')
     for l in ls: print(f'{time.time() - t0:6.1f} {l.rstrip()}')
-    if mon and 'cuadro' in ''.join(ls): [orden(c) for c in mon.split(';')]
+    if mon and 'cuadro' in ''.join(ls): [orden(c) if c[0] != '~' else time.sleep(float(c[1:])) for c in mon.split(';')]
 if rest: print('       ' + rest)
 if q.poll() is not None: print('QEMU acaba', q.returncode, q.stderr.read()[-600:].decode('latin-1'))
 else:

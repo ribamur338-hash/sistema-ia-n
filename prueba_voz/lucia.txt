@@ -1,0 +1,43 @@
+D|Lucía,
+D|Lucía, locía.
+D|Lucía.
+D|¡Lucía!
+¿qué tiempo hace?|Lucía, ¿qué tiempo hace?
+¿cuéntame un cuento?|Lucía, ¿cuéntame un cuento?
+abre la calculadora.|Lucía, abre la calculadora.
+qué hora es?|¿Dónde Lucía, qué hora es?
+¿qué hora es?|Oye, Lucía, ¿qué hora es?
+¿cómo estás?|Hola, buenos días, Lucía, ¿cómo estás?
+qué hora es|lucia qué hora es
+P|Para Lucía.
+P|Para, Lucía.
+P|Tara Lucía.
+P|Lucía, para.
+P|Para.
+P|Cállate, Lucía.
+!P|¿Pana?
+P|¿Pana?
+-|¿Qué?
+!-|¿Qué?
+-|De.
+-|¡Ah!
+-|Entra.
+-|¿Qué es el nombre?
+-|La cocina está sucia.
+-|Mercedes ven a cenar.
+-|¿Has comprado el pan?
+-|Ayer estuve con Lucía en el mercado.
+-|Esto es para Lucía y para su madre.
+T:D|Tomás.
+T:D|Tomás, Tomás.
+T:abre la calculadora.|Tomás, abre la calculadora.
+T:¿qué hora es?|Oye, Tomás, ¿qué hora es?
+T:qué hora es|tomás qué hora es
+T:enciende a Lucía.|Tomás, enciende a Lucía.
+P|Tomás, para.
+P|Para, Tomás.
+-|¿Qué tomas?
+-|¿Cuándo te tomas la pastilla?
+-|Le dije a Tomás que viniera.
+P|Paran Lucía.
+P|¿Paran?

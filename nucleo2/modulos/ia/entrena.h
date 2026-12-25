@@ -131,9 +131,10 @@ static void en_round_start(void){u32 n=stamp(en_t0,0);en_t0[n]=0;en_look_ms=0;fo
 static u32 en_round_line(char *u,u32 j,u32 avg,u32 done,const char *how){
  j=fmt(u,j,avg);j=fmt_s(u,j," % en ");j=fmt(u,j,done);j=fmt_s(u,j," im\xc3\xa1genes");j=fmt_s(u,j,how);
  j=fmt_s(u,j,", de ");j=fmt_s(u,j,en_t0);j=fmt_s(u,j," a ");j=stamp(u,j);j=fmt_s(u,j," (");j=fmt(u,j,en_look_ms/60000);j=fmt_s(u,j," min mirando)\n");return j;}
+static void en_log(const char *name,const char *l,u32 n);
 static void en_round_end(u32 avg,u32 done,const char *how){
+ {char l[300];u32 n=en_round_line(l,0,avg,done,how);en_log("IA/Vision/practica.txt",l,n);}
  struct Disk d;if(!disk_open(&d))return;
- {char u[4096];u32 n=v_read(&d,"IA/Vision/practica.txt",(u8 *)u,3800);u32 j=en_round_line(u,n,avg,done,how);file_put(&d,"IA/Vision/practica.txt",(const u8 *)u,j);}
  static char o[EN_MAX*128+256];u32 j=fmt_s(o,0,"Pr\xc3\xa1" "ctica: ");j=en_round_line(o,j,avg,done,how);j=fmt_s(o,j,"De peor a mejor (acierto, segundos, foto):\n");
  static u8 used[EN_MAX];for(u32 i=0;i<en_n;i++)used[i]=0;
  for(;;){u32 b=EN_MAX;for(u32 i=0;i<en_n;i++)if(!used[i]&&en_has[i]&&en_mark[i]>=0&&(b==EN_MAX||en_mark[i]<en_mark[b]))b=i;
@@ -161,25 +162,62 @@ static void en_practice(void){
 /* Practice by itself (2026-12-22, user: "has de hacer igual que con coder, ni F5 ...: cuando se enciende la IA se pone
  * a practicar"): from the background task (ia.c bg_one), one taught picture each time the AI is free, no screen and no
  * keys. A question stops it at once and the same picture comes again later. Like F5: it makes the missing prints and,
- * with the round done, the mark goes to IA/Vision/practica.txt. Once for each model loaded. */
-static u32 en_bg_i,en_bg_done,en_bg_sum;
+ * with the round done, the mark goes to IA/Vision/practica.txt. Once for each model loaded. 
+ * Since 2026-12-24 it does not end: ojo_reglas.h. */
+#define EN_F "IA/Vision/"
+/* A line at the end of a small log; when it is long its older half goes. */
+static void en_log(const char *name,const char *l,u32 n){
+ static char u[16384];struct Disk d;if(!disk_open(&d))return;u32 k=v_read(&d,name,(u8 *)u,12000);
+ if(k>10000){u32 h=k/2;while(h<k&&u[h]!='\n')h++;h++;u32 j=0;for(;h<k;h++)u[j++]=u[h];k=j;}
+ memcpy(u+k,l,n);file_put(&d,name,(const u8 *)u,k+n);disk_close(&d);
+}
+static u32 eo_hash(u32 h,const char *t){while(*t)h=(h^(u8)*t++)*16777619u;return (h^10)*16777619u;}
+/* What the marks depend on: the model, the pictures taught and the rules. */
+static u32 eo_clave(void){
+ u32 h=eo_hash(2166136261u,S->name);for(u32 i=0;i<en_n;i++)if(en_has[i])h=eo_hash(h,en_name[i]);
+ struct Disk d;if(disk_open(&d)){vista_reglas(&d);disk_close(&d);h=eo_hash(h,vista_reg);}return h;}
+static int eo_lee(void);static void eo_guarda(void);static int eo_mira(u32 i);static int eo_piensa(u32 i,char *o,u32 cap);static int eo_tengo(const char *c);
+static int eo_queda(void);static void eo_vuelta(u32 avg,u32 done);static void eo_apunta(u32 was,u32 is,u32 c,int keep);
+#include "ojo_reglas.h"
+static int eo_lee(void){struct Disk d;if(!disk_open(&d))return 0;u32 n=v_read(&d,EN_F "practica_estado.bin",(u8 *)&EO,sizeof(EO));disk_close(&d);return n==sizeof(EO);}
+static void eo_guarda(void){struct Disk d;if(!disk_open(&d))return;file_put(&d,EN_F "practica_estado.bin",(const u8 *)&EO,sizeof(EO));disk_close(&d);}
+static int eo_tengo(const char *c){u32 n=m_len(c);for(u32 i=0;i+n<=vista_regn;i++)if(same_n(vista_reg+i,c,n))return 1;return 0;}
+/* Picture i, with the rule on trial if there is one: how much of the right description it said, or -1 if it was stopped. */
+static int eo_mira(u32 i){
+ en_okload(i);vista_cand=EO.fase==2?EO.cand:0;vista_turno=EO.tries;u64 t0=CLOCK;int ok=en_look(i);vista_cand=0;
+ if(bg_stop)return -1;
+ {u64 ms=(CLOCK-t0)*10;en_look_ms+=ms;en_secs[i]=(u16)(ms/1000>65535?65535:ms/1000);}
+ if(!ok)return 0;
+ u32 sc=en_score();en_mark[i]=(s8)(sc>99?99:sc);
+ struct Disk d;if(disk_open(&d)){char f[100];v_ficha(f,v_base(en_name[i]),".huella");u32 e=dir_find(f);if(e==DISCO_NADA||DIR[e].bytes!=(u64)OJO.proj*4)file_put(&d,f,(const u8 *)vista_huella,(u64)OJO.proj*4);disk_close(&d);}
+ return (int)sc;
+}
+/* It looks at picture i, reads the right description beside its own and writes a rule: its bytes, or -1 if it was stopped. */
+#define EO_INICIO "Al describir cualquier imagen,"   /* begun for it: or it wrote about this picture only */
+static int eo_piensa(u32 i,char *o,u32 cap){
+ en_okload(i);if(!en_look(i))return bg_stop?-1:0;if(bg_stop)return -1;
+ static char p[4200];u32 k=fmt_s(p,0,"<|im_start|>user\nEst\xc3\xa1s aprendiendo a describir im\xc3\xa1genes. De una imagen dijiste:\n");
+ u32 n=S->convb?S->conv_len:0;if(n>1700)n=1700;memcpy(p+k,S->convb+CONV_BYTES,n);k+=n;k=fmt_s(p,k,"\n\nLa descripci\xc3\xb3n correcta, de tu entrenador, era:\n");
+ {struct Disk d;if(!disk_open(&d))return 0;char f[100];u32 m=v_desc(f,v_base(en_name[i]))?v_read(&d,f,(u8 *)p+k,1200):0;disk_close(&d);if(!m)return 0;k+=m;}
+ k=fmt_s(p,k,"\n\nEscribe UNA sola regla general, de una frase corta, que te ayude a describir mejor cualquier otra imagen: qu\xc3\xa9 te falt\xc3\xb3 decir, qu\xc3\xa9 palabra m\xc3\xa1s exacta usar o qu\xc3\xa9 sobr\xc3\xb3. No nombres nada de esta imagen. Contesta solo con la regla.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n" EO_INICIO);p[k]=0;
+ use_main();model_set_pos(&S->m,S->sys_pos);if(feed(p)<=0)return bg_stop?-1:0;
+ u32 c=fmt_s(o,0,EO_INICIO);for(u32 g=0;g<110;g++){u32 t=pick_greedy(&S->m);if(t==S->m.v.eos)break;char w[256];u32 l=detoken(&S->m.v,t,w,sizeof(w),0);if(c+l>=cap)break;memcpy(o+c,w,l);c+=l;if(!forward(&S->m,t,1))break;if(key_pressed())return -1;}
+ return (int)c;
+}
+static int eo_queda(void){struct Disk d;if(!disk_open(&d))return 0;vista_reglas(&d);vista_regn=eo_mezcla(vista_reg,vista_regn,EO.cand,EO.tries);int ok=file_put(&d,EN_F "reglas.txt",(const u8 *)vista_reg,vista_regn);disk_close(&d);return ok;}
+static void eo_vuelta(u32 avg,u32 done){for(u32 i=0;i<en_n;i++)en_mark[i]=en_has[i]?EO.base[i]:-1;en_round_end(avg,done," (sola al encender)");en_round_start();}
+static void eo_apunta(u32 was,u32 is,u32 c,int keep){
+ char l[EO_LARGO+200];u32 k=stamp(l,0);k=fmt_s(l,k,"  ");k=fmt(l,k,was);k=fmt_s(l,k," % -> ");k=fmt(l,k,is);k=fmt_s(l,k," % en ");k=fmt(l,k,c);
+ k=fmt_s(l,k,keep?" im\xc3\xa1genes, ME LA QUEDO: ":" im\xc3\xa1genes, no sirve: ");k=fmt_s(l,k,EO.cand);l[k++]='\n';en_log(EN_F "reglas_probadas.txt",l,k);
+}
+/* Practice by itself, from the background task (ia.c bg_one): one step each time the AI is free, no screen and no keys. */
 static void en_bg_one(void){
  u32 was=S->sink,ws=S->silent;S->silent=1;use_main();
  if(!ojo_ok&&!ojo_load()){en_bg_eye=1;goto out;}
- if(en_bg_state==0){en_scan();en_bg_i=en_bg_done=en_bg_sum=0;en_bg_state=1;en_round_start();}
- while(en_bg_i<en_n&&!en_has[en_bg_i])en_bg_i++;
- if(en_bg_i>=en_n){en_bg_state=2;
-  if(en_bg_done)en_round_end(en_bg_sum/en_bg_done,en_bg_done," (sola al encender)");
-  goto out;}
- {u32 i=en_bg_i;en_okload(i);
-  u64 t0=CLOCK;
-  if(!en_look(i)){if(!bg_stop)en_bg_i++;goto out;}
-  if(bg_stop)goto out;
-  {u64 ms=(CLOCK-t0)*10;   /* CLOCK counts hundredths */en_look_ms+=ms;en_secs[i]=(u16)(ms/1000>65535?65535:ms/1000);}   /* cut by a question: this picture again next time */
-  u32 sc=en_score();en_mark[i]=(s8)(sc>99?99:sc);en_bg_sum+=sc;en_bg_done++;en_bg_i++;
-  struct Disk d;if(disk_open(&d)){char f[100];v_ficha(f,v_base(en_name[i]),".huella");{u32 e=dir_find(f);if(e==DISCO_NADA||DIR[e].bytes!=(u64)OJO.proj*4)file_put(&d,f,(const u8 *)vista_huella,(u64)OJO.proj*4);}disk_close(&d);}}
+ if(en_bg_state==0){en_scan();u32 c=0;for(u32 i=0;i<en_n;i++)c+=en_has[i];if(!c){en_bg_state=2;goto out;}en_round_start();eo_empieza();en_bg_state=1;}
+ if(!eo_paso())en_bg_state=2;
 out:
- model_set_pos(&S->m,S->sys_pos);S->prevq[0]=0;S->silent=ws;S->sink=was;use_main();
+ vista_cand=0;model_set_pos(&S->m,S->sys_pos);S->prevq[0]=0;S->silent=ws;S->sink=was;use_main();
 }
 static void en_run(void){
  if(!w_memory()){text("IA: sin pantalla grafica o sin memoria\n");return;}

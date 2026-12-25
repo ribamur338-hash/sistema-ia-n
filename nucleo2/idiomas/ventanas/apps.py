@@ -5,6 +5,11 @@
 """Applications: the AI (its window, ia/ventana.h, and the news it gives Inicio), the browser's chrome (nav/nav.c),
 the calculator (calc/calc.c) and the text editor (editor/editor.c). V = {spanish: (en, fr, de, it, pt, ru, zh)}"""
 V = {
+    # ---- Options of the lamas since 2026-12-13 ----
+    'Claude': ('Claude',) * 7, 'Codex': ('Codex',) * 7, 'QBASIC': ('QBASIC',) * 7,
+    'Agenda': ('Diary', 'Agenda', 'Kalender', 'Agenda', 'Agenda', 'Ежедневник', '日程'),
+    'Entrenar con imágenes': ('Train with images', 'Entraîner avec images', 'Mit Bildern trainieren', 'Allena con immagini', 'Treinar com imagens', 'Обучение на картинках', '用图片训练'),
+    'Lector de libros': ('Book reader', 'Lecteur de livres', 'Buchleser', 'Lettore di libri', 'Leitor de livros', 'Чтение книг', '读书器'),
     # ---- The AI: news on Inicio (ia.c status_line) ----
     'Las IAs están apagadas': ('The AIs are off', 'Les IA sont éteintes', 'Die KIs sind aus', 'Le IA sono spente', 'As IAs estão desligadas', 'ИИ выключены', 'AI 已关闭'),
     'IA y Coder encendidas, con # núcleos. ¿Qué quieres hacer?': ('AI and Coder on, with # cores. What do you want to do?', 'IA et Coder allumées, avec # coeurs. Que veux-tu faire ?',
@@ -61,6 +66,18 @@ V = {
     'Escribe tu pregunta y pulsa Intro. Esc cierra.': ('Type your question and press Enter. Esc closes.', 'Écris ta question et appuie sur Entrée. Échap ferme.',
         'Schreib deine Frage und drück Enter. Esc schließt.', 'Scrivi la tua domanda e premi Invio. Esc chiude.', 'Escreve a tua pergunta e carrega em Enter. Esc fecha.',
         'Напишите вопрос и нажмите Enter. Esc закрывает.', '输入你的问题并按回车。Esc 关闭。'),
+    'La IA está pensando... (Esc la detiene)': ('The AI is thinking... (Esc stops it)', "L'IA réfléchit... (Esc l'arrête)", 'Die KI denkt nach... (Esc stoppt sie)',
+        "L'IA sta pensando... (Esc la ferma)", 'A IA está a pensar... (Esc para-a)', 'ИИ думает... (Esc остановит)', 'AI 正在思考...（按 Esc 停止）'),
+    'La IA está leyendo tu pregunta... (Esc la detiene)': ('The AI is reading your question... (Esc stops it)', "L'IA lit ta question... (Esc l'arrête)",
+        'Die KI liest deine Frage... (Esc stoppt sie)', "L'IA sta leggendo la tua domanda... (Esc la ferma)", 'A IA está a ler a tua pergunta... (Esc para-a)',
+        'ИИ читает вопрос... (Esc остановит)', 'AI 正在阅读你的问题...（按 Esc 停止）'),
+    'La IA está respondiendo... (Esc la detiene)': ('The AI is answering... (Esc stops it)', "L'IA répond... (Esc l'arrête)", 'Die KI antwortet... (Esc stoppt sie)',
+        "L'IA sta rispondendo... (Esc la ferma)", 'A IA está a responder... (Esc para-a)', 'ИИ отвечает... (Esc остановит)', 'AI 正在回答...（按 Esc 停止）'),
+    'Deteniendo la respuesta...': ('Stopping the answer...', 'Arrêt de la réponse...', 'Die Antwort wird gestoppt...', 'Interruzione della risposta...', 'A parar a resposta...', 'Остановка ответа...', '正在停止回答...'),
+    'Te contesto en cuanto acabe con la anterior.': ('I will answer as soon as the previous one is done.', "Je réponds dès que la précédente est finie.",
+        'Ich antworte, sobald die vorige fertig ist.', 'Rispondo appena finisco la precedente.', 'Respondo assim que acabar a anterior.', 'Отвечу, как только закончу с предыдущим.', '答完上一个就回答你。'),
+    'Se copiará en cuanto acabe de contestar.': ('It will be copied when the answer ends.', 'Ce sera copié à la fin de la réponse.', 'Wird kopiert, sobald die Antwort fertig ist.',
+        'Verrà copiato alla fine della risposta.', 'Será copiado no fim da resposta.', 'Будет скопировано после ответа.', '回答结束后复制。'),
     'La IA está pensando... una tecla la detiene': ('The AI is thinking... any key stops it', "L'IA réfléchit... une touche l'arrête", 'Die KI denkt nach... eine Taste stoppt sie',
         "L'IA sta pensando... un tasto la ferma", 'A IA está a pensar... uma tecla para-a', 'ИИ думает... любая клавиша остановит', 'AI 正在思考... 按任意键停止'),
     'La IA está leyendo tu pregunta... (una tecla la detiene)': ('The AI is reading your question... (any key stops it)', "L'IA lit ta question... (une touche l'arrête)",

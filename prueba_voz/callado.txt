@@ -1,0 +1,51 @@
+#0
+~Hola, soy Tomás. Ya estoy en marcha. Cuando quieras algo, llámame.
+cuando quieras algo
+Tomás.
+~
+¿Qué?
+Enciende la inteligencia artificial.
+¿Qué hora es?
+Sí.
+Tomás, ¿qué hora es?
+Tomás, abre la calculadora.
+Tomás, cierra.
+Tomás.
+abre la calculadora
++20
+¿Qué?
+Tomás, cierra.
+Tomás, ¿quién fue Cervantes?
+¿Qué?
+Sí.
+Lucía, ¿quién fue Cervantes?
+Sí, Tomás.
+Lucía.
+No.
+Lucía.
+Sí, Lucía.
+Tomás, apaga el ordenador.
++60
+Sí.
+Tomás, apaga el ordenador.
+No, Tomás.
+Tomás, enciende a Lucía.
+Tomás, escribir un texto.
+Hoy hace buen día.
+¿Qué?
+Tomás, termina.
+No.
+Para.
+#1
+¿Qué?
+Lucía, cuéntame un cuento.
+Lucía.
+háblame de la luna
+Tomás, ¿qué hora es?
+Tomás, abre la calculadora.
+Tomás, cierra.
+Lucía, abre la calculadora.
+Lucía, cierra.
+Tomás, apaga el ordenador.
+Lucía, no.
+Tomás, apaga a Lucía.

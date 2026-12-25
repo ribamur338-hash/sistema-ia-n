@@ -15,13 +15,13 @@ typedef int32_t s32;typedef int64_t s64;typedef uint16_t u16;
 /* 2026-12-11 (user: "agrupar las opciones de cada lama"): the same window also gathers the loose options of the
  * other lamas, one group per argument ("herram sonido", "herram wifi"...). Each button calls the module and arguments
  * the lama option called; an argument starting with '!' is a module that only writes on the console, as in lamas.c. */
-#define MAX_TOOLS 11u
+#define MAX_TOOLS 12u
 struct Grupo{const char *key,*title;u32 color,n;const char *name[MAX_TOOLS],*mod[MAX_TOOLS],*arg[MAX_TOOLS];};
 static const struct Grupo GRUPOS[]={
- {"lama","Herramientas",0xfbbf24u,11,
-  {"Monitor CPU/RAM","Diagn\242stico","Grabar pantalla","Servicio (Lenovo)","Captura de pantalla","Registros","Tareas en marcha","Disco","Copias de seguridad","Prueba de red","Procesos (CPU y RAM)"},
-  {"sistema","sistema","grabar","util","util","util","util","util","util","util","procesos"},
-  {"monitor","diagnostico","lama","servicio","captura","registros","tareas","disco","copias","red","lama"}},
+ {"lama","Herramientas",0xfbbf24u,12,
+  {"Monitor CPU/RAM","Diagn\242stico","Grabar pantalla","Servicio (Lenovo)","Captura de pantalla","Registros","Tareas en marcha","Disco","Copias de seguridad","Prueba de red","Procesos (CPU y RAM)","Temperatura"},
+  {"sistema","sistema","grabar","util","util","util","util","util","util","util","procesos","termico"},
+  {"monitor","diagnostico","lama","servicio","captura","registros","tareas","disco","copias","red","lama","ventana"}},
  {"sonido","Sonido",0x34d399u,4,{"Volumen alto","Volumen medio","Volumen bajo","Silencio"},{"audio","audio","audio","audio"},
   {"!volumen 100","!volumen 60","!volumen 25","!volumen 0"}},
  {"voz","Voz",0xf472b6u,4,{"Voz de hombre","Voz de mujer","Probar la voz","Callar la voz"},{"voz","voz","voz","voz"},
@@ -31,8 +31,8 @@ static const struct Grupo GRUPOS[]={
   {"!","!redes","!registro","!olvidar"}},
  {"tarjeta","Tarjeta y estado",0x60a5fau,3,{"Reiniciar tarjeta","Prueba de la tarjeta","Estado de la red"},{"tarjeta","tarjeta","red"},
   {"!reiniciar","!prueba","!"}},
- {"controles","Controles",0xfb923cu,4,{"Prueba de sonido","Parar el sonido","Parar el v\241deo","Parar la grabaci\242n"},
-  {"audio","audio","video","grabar"},{"!prueba","!parar","!parar","!parar"}},
+ {"controles","Controles",0xfb923cu,5,{"Prueba de sonido","Parar el sonido","Parar el v\241deo","Parar la grabaci\242n","Salvapantallas ahora"},
+  {"audio","audio","video","grabar","pantalla"},{"!prueba","!parar","!parar","!parar","!ahora"}},
  {"almacen","Almacenamiento",0x2dd4bfu,3,{"Memoria USB","Disco de datos","Copias de seguridad"},{"pen","util","util"},{"!","disco","copias"}}};
 static const struct Grupo *G;
 #define N_TOOLS (G->n)

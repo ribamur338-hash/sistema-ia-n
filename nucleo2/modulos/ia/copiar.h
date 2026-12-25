@@ -20,6 +20,8 @@ static int w_file(const char *name,u32 a,u32 b){
 }
 static void w_copy(u32 a,u32 b){
  if(b>S->wlen)b=S->wlen;if(a>=b)return;
+ /* The disk's buffer is the answer's while it goes on: copied when it ends (win_run). */
+ if(wq_busy){wq_ca=a;wq_cb=b;w_status("Se copiar\xa0 en cuanto acabe de contestar.");return;}
  char m[96];u32 k;if(w_file("Portapapeles.txt",a,b)){k=fmt_s(m,0,"Copiado a Portapapeles.txt (");k=fmt(m,k,b-a);k=fmt_s(m,k," letras). Esc cierra.");}
  else k=fmt_s(m,0,"No se ha podido copiar: disco de datos sin formato o lleno.");
  m[k]=0;w_status(m);

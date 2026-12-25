@@ -6,6 +6,16 @@ Sistema operativo propio para PC x86-64: núcleo en ensamblador, módulos en C e
 
 ![Las lamas: todas las aplicaciones](capturas/lamas.png)
 
+## Novedades (25 de diciembre de 2026)
+
+- **Volumen:** altavoz con barra en Inicio y en el pie de las lamas. Un clic en el altavoz quita el sonido y otro lo devuelve. En la consola, `volumen N`.
+- **Temperatura:** ventana nueva en Herramientas, con la mínima, la máxima y los últimos 10 minutos. En la consola, `termico`.
+- **Salvapantallas:** un reloj sobre negro que cambia de sitio a los 5 minutos sin uso, sin parar los programas. En la consola, `pantalla`.
+- **Voz:** el programa de voz y la IA atienden cada uno por su nombre, Tomás y Lucía. Está en pruebas.
+- **IA que ve imágenes:** practica sola, comparando lo que describe con descripciones correctas, y prueba reglas propias para mejorar. Está en pruebas.
+- **IA de programación:** nivel 14 de ejercicios de QBASIC, y recuerda entre reinicios los que no le han salido.
+- **Navegador:** cambios en el sonido, el vídeo, el teclado y el botón de minimizar.
+
 ## Nuevo hito: ya funciona en dos PC (22 de diciembre de 2026)
 
 Sistema IA Ñ ya no depende de un solo equipo. Se ha instalado desde un USB en un segundo PC, un portátil actual, y allí funcionan su Wi-Fi interno, el panel táctil, el sonido, el micrófono, la batería, el navegador y la IA.

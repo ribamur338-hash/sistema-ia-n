@@ -582,6 +582,13 @@ static u32 prog_lists(char *list,u32 cap){
  return ln;
 }
 static u8 prog_failed[8192];   /* 2026-12-18: were 1024; the data disk holds 4096 files, one for each solved exercise */
+/* 2026-12-23: the failed ones kept on the disk too, a title a line. They were only in memory, so every restart began again
+ * with the same failed exercises and the ones after them were never reached. They wait until the rest is gone through. */
+#define PROG_FAILED "IA/Registro/fallados.txt"
+static char pf_t[32768];static u32 pf_n,pf_ok;
+static int pf_has(const char *t,u32 tn){for(u32 i=0;i<pf_n;){u32 e=i;while(e<pf_n&&pf_t[e]!='\n'&&pf_t[e]!='\r')e++;if(e-i==tn&&same_n(pf_t+i,t,tn))return 1;while(e<pf_n&&(pf_t[e]=='\n'||pf_t[e]=='\r'))e++;i=e;}return 0;}
+static void pf_add(const char *t,u32 tn){if(!tn||pf_has(t,tn)||pf_n+tn+2>sizeof(pf_t))return;if(pf_n&&pf_t[pf_n-1]!='\n')pf_t[pf_n++]='\n';memcpy(pf_t+pf_n,t,tn);pf_n+=tn;pf_t[pf_n++]='\n';au_write(PROG_FAILED,pf_t,pf_n);}
+static void pf_clear(void){memset(prog_failed,0,sizeof(prog_failed));if(pf_n){pf_t[0]='\n';au_write(PROG_FAILED,pf_t,1);pf_n=0;}}
 static u64 py_down;    /* when there was no Python, or LINUX.MOD was busy (CLOCK), 0 never: its exercises wait 30 min */
 static u64 lab_down;   /* when the Lenovo's lab last did not answer (CLOCK), 0 never */
 static u32 cmd_practica(u32 most){
@@ -590,12 +597,14 @@ static u32 cmd_practica(u32 most){
  if(!a||!prog_load()||!web_engine()){if(S->sink==TO_CONSOLE)text("IA: no puedo abrir la biblioteca de programacion\n");return 0;}
  static char *list;if(!list)list=raw_alloc(PROG_LIST_BYTES);if(!list){if(S->sink==TO_CONSOLE)text("IA: sin memoria para las listas de ejercicios\n");return 0;}
  u32 ln=prog_lists(list,PROG_LIST_BYTES-1);list[ln]=0;
- u32 pending=0,idx=0;
+ u32 pending=0,idx=0;int first=!pf_ok;if(first){pf_n=au_read(PROG_FAILED,pf_t,sizeof(pf_t));pf_ok=1;}
  for(u32 i=0;i<ln;){u32 e=i;while(e<ln&&list[e]!='\n')e++;u32 t1=i;while(t1<e&&list[t1]!='\t')t1++;
+  if(first&&pf_n&&t1<e&&idx<sizeof(prog_failed)&&pf_has(list+i,t1-i))prog_failed[idx]=1;
   if(t1<e&&idx<sizeof(prog_failed)&&!prog_failed[idx]&&!prog_solved(list+i,t1-i))pending++;idx++;i=e+1;}
  /* All day (2026-12-01): with the list gone through, the background practice tries the failed ones again. */
- if(!pending&&bg_mode){memset(prog_failed,0,sizeof(prog_failed));prog_round++;return 0;}
- if(!pending){if(S->sink==TO_CONSOLE){u32 f=0;for(u32 i=0;i<sizeof(prog_failed);i++)f+=prog_failed[i];if(f){text("IA: me quedan ");num(f);text(" ejercicios que hoy no me han salido; los vuelvo a intentar despues de reiniciar (por que fallan: \"IA/Registro/practica.txt\")\n");}else text("IA: he resuelto todos los ejercicios de programacion\n");}return 0;}
+ if(!pending&&bg_mode){pf_clear();prog_round++;return 0;}
+ if(!pending){if(S->sink==TO_CONSOLE){u32 f=0,at=0;for(u32 i=0;i<ln;){u32 e=i;while(e<ln&&list[e]!='\n')e++;u32 q=i;while(q<e&&list[q]!='\t')q++;if(q<e&&at<sizeof(prog_failed)&&prog_failed[at]&&!prog_solved(list+i,q-i))f++;at++;i=e+1;}
+  if(f){pf_clear();prog_round++;text("IA: me quedan ");num(f);text(" ejercicios que no me han salido; los vuelvo a intentar desde ahora (por que fallan: \"IA/Registro/practica.txt\")\n");}else text("IA: he resuelto todos los ejercicios de programacion\n");}return 0;}
  a->nrows=0;a->stopk=0;a->shift=a->dead=0;
  u32 was=S->sink;S->silent=1;S->sink=TO_WINDOW;S->au_on=1;
  struct WinPtr *p=WP;memset(p,0,sizeof(*p));p->x=MOUSE&&MOUSE->ready?(u32)MOUSE->x:V->width/2;p->y=MOUSE&&MOUSE->ready?(u32)MOUSE->y:V->height/2;
@@ -616,7 +625,7 @@ static u32 cmd_practica(u32 most){
     if(c_mode){lab_down=CLOCK|1;i=e+1;continue;}
     if(py_mode){py_down=CLOCK|1;i=e+1;continue;}
     break;}   /* tried again next time */
-   if(r==1){good++;m=fmt_s(row,0,"Resuelto y guardado: ");}else{prog_failed[my]=1;m=fmt_s(row,0,r==2?"Todav\xc3\xad" "a no me sale: ":"No he podido probarlo: ");}
+   if(r==1){good++;m=fmt_s(row,0,"Resuelto y guardado: ");}else{prog_failed[my]=1;if(r==2)pf_add(ti,tn);m=fmt_s(row,0,r==2?"Todav\xc3\xad" "a no me sale: ":"No he podido probarlo: ");}
    memcpy(row+m,ti,tn<100?tn:100);m+=tn<100?tn:100;if(!bg_mode){au_row(row,m);au_paint(0);}
   }
   i=e+1;}

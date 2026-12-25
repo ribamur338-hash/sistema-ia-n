@@ -444,6 +444,17 @@ static int small_talk(const u8 *q,u32 n){
   for(u32 j=0;j<sizeof(key)/sizeof(key[0]);j++)if(same(key[j],wd))greet=1;}
  return words&&words<=4&&greet;
 }
+/* 2026-12-24 ("cuentame un cuento" brought Wikipedia's article on tales; "¡Ah!" read again the notes of the question
+ * before): nothing is looked up to invent something, 1, nor for one or two words with no topic, 2. */
+static int web_no_need(const char *cp){
+ static const char verb[][11]={"cuentame","cuentanos","cuenta","contar","dime","dinos","escribe","escribeme","inventa","inventame","inventate","haz","hazme","quiero","recita","canta","cantame","otro","otra"};
+ static const char noun[][13]={"cuento","cuentos","cuentecito","chiste","chistes","poema","poemas","poesia","adivinanza","adivinanzas","acertijo","trabalenguas","fabula","cancion","rima"};
+ u8 q[300];u32 n=line_utf8(cp,(char *)q,sizeof(q)),i=0,step,words=0,longw=0;int v=0,o=0;
+ while(i<n){while(i<n&&!fold_at(q+i,n-i,&step))i+=step;if(i>=n)break;char wd[16];u32 k=0;
+  while(i<n){u8 c=fold_at(q+i,n-i,&step);if(!c)break;if(k<15)wd[k++]=(char)c;i+=step;}wd[k]=0;words++;if(k>=4)longw++;
+  for(u32 j=0;j<sizeof(verb)/sizeof(verb[0]);j++)if(same(verb[j],wd))v=1;for(u32 j=0;j<sizeof(noun)/sizeof(noun[0]);j++)if(same(noun[j],wd))o=1;}
+ return v&&o?1:words<3&&!longw?2:0;
+}
 static int web_lookup(const char *q,char *o,u32 cap){
  {u8 sq[300];u32 sn=line_utf8(q,(char *)sq,sizeof(sq));if(small_talk(sq,sn))return 0;}
  if(S->sink==TO_PANEL||S->no_net)return (int)sab_notes(q,o,cap);

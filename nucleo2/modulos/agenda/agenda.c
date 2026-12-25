@@ -13,6 +13,7 @@
 #include "../../include/kapi.h"
 #include "../../include/ventana.h"
 #include "../../include/disco.h"
+#include "../../include/numerico.h"
 #include "../../include/audio.h"
 #include "../../include/fuentes.h"
 static u32 bt_lado(void) { return P.width >= 1600 ? 48 : 32; }
@@ -108,7 +109,7 @@ static int letra_bios(void) {
 }
 
 /* ---- Teclado: bytes PS/2 a letras Unicode (Latin-1) o a las teclas de la agenda ---- */
-static struct { int e0, shift, ctrl, alt, altgr, caps, dead; } kb;
+static struct { int e0, shift, ctrl, alt, altgr, caps, dead, numoff; } kb;
 static const char ROW_Q[] = "qwertyuiop", ROW_A[] = "asdfghjkl", ROW_Z[] = "zxcvbnm";
 static u32 letter(u8 k) { if (k >= 0x10 && k <= 0x19) return (u8)ROW_Q[k - 0x10]; if (k >= 0x1e && k <= 0x26) return (u8)ROW_A[k - 0x1e]; if (k >= 0x2c && k <= 0x32) return (u8)ROW_Z[k - 0x2c]; return 0; }
 static u32 compose(int dead, u32 c) {
@@ -141,6 +142,8 @@ static int tecla(u8 k) {
 	if (k == 0x38) { if (e0) kb.altgr = 1; else kb.alt = 1; return 0; } if (k == 0xb8) { kb.altgr = 0; kb.alt = 0; return 0; }
 	if (k >= 0x80) return 0;
 	if (k == 0x3a) { kb.caps = !kb.caps; return 0; }
+	if (k == 0x45 && !e0 && !kb.ctrl) { kb.numoff = !kb.numoff; return 0; }
+	if (!kb.ctrl && !kb.alt) { u8 p = numerico(k, e0, kb.numoff, kb.shift); if (p) { kb.dead = 0; return p; } }
 	switch (k) {
 	case 0x01: kb.dead = 0; return 27; case 0x1c: return 13; case 0x0e: return 8; case 0x0f: return kb.shift ? K_TAB_ATRAS : 9;
 	case 0x3b: return -1;

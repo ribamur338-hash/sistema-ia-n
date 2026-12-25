@@ -1,0 +1,82 @@
+=¿Cuánto es 25 por 4?|100
+=Veinticinco por cuatro.|100
+=más diez|110
+=El 21% de 80|16 coma 8
+=cien más el diez por ciento|110
+=3,5 entre 2|1 coma 75
+=1.250 + 1.250|2500
+=Raíz cuadrada de 81|9
+=cinco al cuadrado|25
+=dos elevado a diez|1024
+=mil doscientos treinta y cuatro menos mil|234
+=tres coma cinco por dos|7
+=10 entre 3|3 coma 3333
+=5 entre 0|#2
+=la mitad de 50|25
+=2 millones entre 4|500000
+=12x12|144
+=dos más tres por cuatro|14
+=me gusta el pan con tomate|#0
+=1 menos 1,05|menos 0 coma 0 5
+=treinta y uno por dos|62
+¿Qué hora es?
+¿Cuánto es 7 por 8?
+Escribir un texto.
+Querida hermana, mañana voy a verte.
+Llevaré el pan y la casa.
+Punto y aparte.
+Un beso muy fuerte.
+Cambia casa por caza.
+Lee.
+Borra.
+Guarda.
+Carta a mi hermana.
+Lee la carta que te mandé ayer.
+Termina.
+Sí.
+¿Qué documentos tengo?
+El segundo.
+Para.
+Sigue.
+Más despacio.
+¿Qué hora es?
+Cierra.
+Quiero leer un libro.
+La isla del tesoro.
+Cierra el libro.
+Léeme el Quijote.
+Cierra.
+Abre la calculadora.
+Abajo tres.
+Escribe 25+4.
+¿Dónde estoy?
+Abre el navegador.
+Cierra.
+Abre la nevera.
+¿Va a llover mañana?
+Sí.
+¿Quién fue Cervantes?
+No.
+Pásame la sal.
+Que no, que hoy no viene.
+Ya te lo dije ayer.
++100
+Pásame la sal, por favor.
+Enciende la inteligencia artificial.
+La calculadora.
+Cierra.
+Escribe un texto.
+Hola.
+Guarda.
+Carta a mi hermana.
+No.
+Otra carta.
+Borra todo.
+Sí.
+Termina.
+Apaga el ordenador.
+No.
+Apaga el ordenador.
+Sí.
+Ayuda.
+Adiós.

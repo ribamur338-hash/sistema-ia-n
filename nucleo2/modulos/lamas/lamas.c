@@ -20,6 +20,7 @@
 #include "../../include/ia.h"
 #include "../../include/idioma.h"
 #include "../../include/minimo.h"
+#include "../../include/volumen.h"
 __attribute__((used)) const char mod_ayuda[] = "Las lamas (segunda parte de la interfaz); la abre F4";
 typedef short int16_t;
 typedef int int32_t;
@@ -62,7 +63,7 @@ static const char lama_module[10][12][10] = {
  * para las lamas"): the screen is cleared, the module runs, and a key or a click comes back to the lamas. */
 static const char lama_args[10][12][48] = {
 	{"ventana lama", "investigacion lama", "autonomo lama", "voz", "iaestado", "ventana", "ventana", "entrenar"},
-	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk3 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama", "lama"},
+	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk5 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama", "lama"},
 	{"", "lama"},
 	{"info", "dispositivos", "personalizar", "control", "!"},
 	{"lama", "red", "seguridad", "wifi", "tarjeta", "lama", "lama"}, {"", "lama", "lama", "controles"}, {"lama", "lama", "lama", "lama", "lama"},
@@ -233,6 +234,13 @@ static const u8 *pack_entry(const char *name, u32 *bytes) {
 	return 0;
 }
 /* The minimised programs, in the footer (include/minimo.h): a click brings one back. */
+/* The volume, before "F1 Inicio" (2026-12-24, include/volumen.h). */
+static u32 vol_x(void) { struct Volumen *v = volumen(K, W); return v ? W - 274 - v->ancho : W - 270; }
+static u32 vol_y(void) { u32 top = H * 94 / 100; return top + (H - top) / 2 - 14; }
+static void draw_vol(void) {
+	struct Volumen *v = volumen(K, W); if (!v) return;
+	fill(vol_x(), H * 94 / 100, vol_x() + v->ancho, H, 0x031724); v->pinta(BB, W, H, vol_x(), vol_y()); vol_visto = v->clave();
+}
 static struct Minimo *mins(void) { struct Minimo *m = (struct Minimo *)K->find("ventana.min"); return m && m->magic == MINIMO_MAGIC ? m : 0; }
 static u32 chip_n, chip_w, chip_id[MINIMO_MAX + 5];
 /* The ones that are put away in their own way: the AI, the browser and QBASIC. */
@@ -241,10 +249,11 @@ static const struct {char name[16], word[8], args[20];} OWN[5] = {{"Asistente", 
 static int own_away(u32 i) { if (i == 0) return K->find("ia.minimizada") != 0; if (i == 1) return K->find("nav.estado") != 0; if (i >= 3) return K->find("ia.estudio") == i - 2; const volatile int *v = (const volatile int *)K->find("qbasic.vivas"); return v && *v > 0; }
 static void draw_chips(void) {
 	struct Minimo *m = mins(); u32 top = H * 94 / 100; chip_n = 0;
+	draw_vol();
 	for (u32 i = 0; m && i < MINIMO_MAX; i++) if (m->v[i].estado == 2) chip_id[chip_n++] = i;
 	for (u32 i = 0; i < 5; i++) if (own_away(i)) chip_id[chip_n++] = 100 + i;
 	if (!chip_n) return;
-	chip_w = (W - 270 - 210) / chip_n; if (chip_w > 190) chip_w = 190;
+	chip_w = (vol_x() - 210) / chip_n; if (chip_w > 190) chip_w = 190;
 	for (u32 n = 0; n < chip_n; n++) {
 		u32 x = 210 + n * chip_w, e = x + chip_w - 8;
 		fill(x, top + 5, e, H - 5, 0x19cfff); fill(x + 1, top + 6, e - 1, H - 6, 0x0b3a52);
@@ -315,11 +324,12 @@ static int action(void) {
 	if (id == 6 && opt == 0) { message = net_state(); draw_message(); return 0; }
 	if (word[0] && has_module(word)) {
 		pointer_hide();
-		K->publish("lamas.f1", 0);
+		K->publish("lamas.f1", 0); K->publish("lamas.dentro", 1);   /* for the voice mode: how to close what is open */
 		const char *arg = lama_args[id][opt];
 		if (arg[0] == '!') run_text(lama_options[id][opt], word, arg + 1);
-		else if (runs_here(word)) K->run(word, arg);
+		else if (runs_here(word) && !(mins() && word[0] == 'l' && arg[0] == 'w' && arg[1] == 'k')) K->run(word, arg);   /* wk, the browser, minimises (2026-12-23) */
 		else mins()->lanzar(word, arg, lama_options[id][opt]);
+		K->publish("lamas.dentro", 0);
 		int f1 = lamas_again();
 		/* The AI's windows tell which function key closed them: F1 is Inicio. */
 		if (id == 0 && word[0] == 'i') { const struct Ia *a = (const struct Ia *)K->find("ia"); if (a && a->magic == IA_SRV_MAGIC && a->tecla == TK_F1) return 1; }
@@ -368,6 +378,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 			u32 b2 = m->buttons, down = (b2 & 1) && !(buttons & 1);
 			buttons = b2;
 			if (x != px || y != py) { pointer_hide(); pointer_show(x, y); }
+			if (vol_raton(volumen(K, W), (int)vol_x(), (int)vol_y(), x, y, b2, down)) down = 0;
 			if (down) {
 				pointer_hide();
 				/* The footer: Inicio on the left, Consola on the right (2026-11-27: both went to Inicio). */
@@ -382,6 +393,7 @@ u64 mod_main(const struct Kapi *k, const char *args) {
 				pointer_show(x, y);
 			}
 		}
+		{ struct Volumen *v = volumen(K, W); if (v && v->clave() != vol_visto) { pointer_hide(); draw_vol(); flush(vol_x(), H * 94 / 100, v->ancho, H - H * 94 / 100); if (m && m->ready) pointer_show(m->x, m->y); } }
 		while (t && tk_tail != t->head) {
 			u8 c = t->ring[tk_tail & 63]; tk_tail++;
 			pointer_hide();

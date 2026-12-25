@@ -33,6 +33,10 @@ struct Ia {
 	/* version 3 (2026-12-03, the two buttons of Inicio): what is being switched on (1 = the AI, 2 = coder, 0 = nothing);
 	 * parar = 1 asks that loading to stop and give its memory back. */
 	volatile u32 cargando, parar;
+	/* version 4 (2026-12-24, user: "mientras lee, piensa o escribe no funciona nada mas"): a question asked in a window is
+	 * answered in a task of its own. respondiendo = 1 meanwhile (parar = 1 stops it). burbuja = 1: the bubble of Inicio
+	 * was left (F4, a program opened by voice) with its answer going on: Inicio opens it again, "ventana inicio". */
+	volatile u32 respondiendo, burbuja;
 };
 /* Version 3: nothing is loaded at boot. "fondo encender ia", "fondo encender coder", "fondo apagar ia", "fondo apagar
  * coder" do it in a task of their own and return 1 at once (0: busy); the same orders without "fondo" (console:
