@@ -1021,6 +1021,7 @@ static void conn_task(void *arg) {
 	if (s < 0) { f->cerr = 111; e9("[linux: conectar "); e9(host); e9(": "); e9(R->error); e9("]\n"); } else f->sock = s;
 	f->busy = 0; __atomic_sub_fetch(&helpers, 1, __ATOMIC_SEQ_CST);
 }
+static void wait_a_bit(void);
 static i64 sys_connect(i64 i, const u8 *sa) {
 	struct F *f = sockf(i); if (!f) return E(ENOTSOCK);
 	if (*(const u16 *)sa != 2) return E(EAFNOSUPPORT);
@@ -1029,9 +1030,15 @@ static i64 sys_connect(i64 i, const u8 *sa) {
 	if (f->sock >= 0) return 0;
 	if (f->busy) return E(114);                                 /* EALREADY */
 	if (f->nb) {                                                /* in a task: the program goes on meanwhile */
-		f->busy = 1; f->cerr = 0; __atomic_add_fetch(&helpers, 1, __ATOMIC_SEQ_CST);
-		if (K->tarea(conn_task, f, 16) >= 0) { e9("[linux: conectando en otra tarea]\n"); return E(115); }   /* EINPROGRESS */
-		f->busy = 0; __atomic_sub_fetch(&helpers, 1, __ATOMIC_SEQ_CST);
+		/* No task free: the other threads go on until there is one (2026-12-25: connecting here stopped them all). */
+		for (u64 t0 = lx_ticks(); lx_ticks() - t0 < 15000;) {
+			f->busy = 1; f->cerr = 0; __atomic_add_fetch(&helpers, 1, __ATOMIC_SEQ_CST);
+			if (K->tarea(conn_task, f, 16) >= 0) { e9("[linux: conectando en otra tarea]\n"); return E(115); }   /* EINPROGRESS */
+			f->busy = 0; __atomic_sub_fetch(&helpers, 1, __ATOMIC_SEQ_CST);
+			wait_a_bit(); if (sockf(i) != f || f->kind != F_TCP) return E(EBADF);
+			if (f->sock >= 0) return 0;
+			if (f->busy) return E(114);
+		}
 	}
 	char host[16]; ipstr(f->ip, host);
 	u64 tc = K->ticks(); net_take(); int s = R->conectar(host, f->port); net_give(); tm_conn_ms += K->ticks() - tc; tm_conn_n++;
@@ -1088,9 +1095,12 @@ static void escape_check(void);
 enum { T_FREE, T_READY, T_WAIT, T_SLEEP, T_DEAD };
 static struct T { u32 state, tid, bits, p, ss_fl, sus; u64 mask, smask, pend, ss_sp, ss_size; u32 *fut; u64 ksp, ktop, kst, fs, ctid, until, t0; i64 res; } th[MAX_TH];
 static u32 cur, last_tid;
+/* One thread can ask to go first (fb0's ioctl 0x5304; 2026-12-25, the browser's pointer): when its sleep is over it runs at
+ * once, a moment, and the turn goes back to the one it interrupted, with the time that one had already used. */
+static u32 hur, hur_tid, hur_back; static u64 hur_t0, keep_t0;
 static void go(u32 i) {
 	struct T *o = &th[cur], *n = &th[i];
-	cur = i; set_proc(n->p); lx_ktop = n->ktop; lx_xsa = xsave_on ? n->kst : 0; wrmsr(0xC0000100, n->fs); n->t0 = lx_ticks();
+	cur = i; set_proc(n->p); lx_ktop = n->ktop; lx_xsa = xsave_on ? n->kst : 0; wrmsr(0xC0000100, n->fs); n->t0 = keep_t0 ? keep_t0 : lx_ticks(); keep_t0 = 0;
 	lx_swap(&o->ksp, n->ksp);
 }
 static void th_timeouts(void) {
@@ -1098,17 +1108,27 @@ static void th_timeouts(void) {
 	for (u32 i = 0; i < MAX_TH; i++) { struct T *t = &th[i]; if ((t->state == T_WAIT || t->state == T_SLEEP) && t->until && now >= t->until) { t->res = t->state == T_WAIT ? E(ETIMEDOUT) : 0; t->state = T_READY; t->fut = 0; } }
 }
 static int th_other(void) { for (u32 k = 1; k < MAX_TH; k++) { u32 i = (cur + k) % MAX_TH; if (th[i].state == T_READY) return (int)i; } return -1; }
+static int hur_due(void) {
+	struct T *t = &th[hur]; if (!hur_tid) return 0;
+	if (t->tid != hur_tid || t->state == T_FREE || t->state == T_DEAD) { hur_tid = hur_back = 0; return 0; }
+	if (cur == hur) return 0;
+	if (t->state == T_SLEEP && t->until && lx_ticks() >= t->until) { t->res = 0; t->fut = 0; t->state = T_READY; }
+	return t->state == T_READY;
+}
+static void hur_go(void) { hur_back = cur + 1; hur_t0 = th[cur].t0; go(hur); }
 /* The running thread has stopped (waiting, sleeping or ended): another runs, or the CPU rests until one can. */
 static void th_block(void) {
 	for (;;) {
 		th_timeouts();
 		if (th[cur].state == T_READY) return;
-		int i = th_other(); if (i >= 0) { go((u32)i); return; }
+		if (hur_tid && cur == hur && hur_back) { u32 b = hur_back - 1; hur_back = 0; if (th[b].state == T_READY) { keep_t0 = hur_t0; go(b); return; } }
+		int i = th_other(); if (hur_due()) { hur_back = i >= 0 ? (u32)i + 1 : 0; hur_t0 = 0; i = (int)hur; }
+		if (i >= 0) { go((u32)i); return; }
 		K->dormir(1); escape_check();
 	}
 }
 /* The running thread can go on, but another ready one goes first: 1 if one ran. */
-static int th_yield(void) { if (nlive < 2) return 0; th_timeouts(); int i = th_other(); if (i < 0) return 0; go((u32)i); return 1; }
+static int th_yield(void) { if (nlive < 2) return 0; th_timeouts(); if (hur_due()) { hur_go(); return 1; } int i = th_other(); if (i < 0) return 0; go((u32)i); return 1; }
 static i64 futex_wake(u32 *ua, u32 n, u32 bits) {
 	i64 k = 0;
 	for (u32 i = 0; i < MAX_TH && (u64)k < n; i++) { struct T *t = &th[i]; if (t->state == T_WAIT && t->fut == ua && (t->bits & bits)) { t->state = T_READY; t->res = 0; t->fut = 0; k++; } }
@@ -1438,11 +1458,14 @@ static i64 sys_sendto(i64 i, const u8 *b, u64 n, const u8 *sa) {
 	if (f->kind == F_TCP) return tcp_send(f, b, n);
 	if (sa) move(f->peer, sa, 16);
 	if (sw16(*(const u16 *)(f->peer + 2)) != 53) return E(ENETUNREACH);
-	if (n <= 900) for (u32 k = 0; k < 8; k++) if (!jobs[k].used) {
+	for (u64 t0 = lx_ticks(); n <= 900 && lx_ticks() - t0 < 15000;) {   /* no place or no task free: the other threads go on meanwhile (2026-12-25) */
+	for (u32 k = 0; k < 8; k++) if (!jobs[k].used) {
 		struct DnsJob *j = &jobs[k]; j->used = 1; j->f = f; j->n = (u32)n; move(j->q, b, n);
 		__atomic_add_fetch(&f->busy, 1, __ATOMIC_SEQ_CST); __atomic_add_fetch(&helpers, 1, __ATOMIC_SEQ_CST);
 		if (K->tarea(dns_task, j, 16) >= 0) return (i64)n;
 		__atomic_sub_fetch(&f->busy, 1, __ATOMIC_SEQ_CST); __atomic_sub_fetch(&helpers, 1, __ATOMIC_SEQ_CST); j->used = 0; break;
+	}
+	wait_a_bit(); if (sockf(i) != f || f->kind != F_UDP) return E(EBADF);
 	}
 	net_take(); dns_answer(f, b, n); net_give(); return (i64)n;
 }
@@ -1593,6 +1616,7 @@ __attribute__((noinline, minsize)) static i64 min_ioctl(u64 req) {
 static i64 fb_ioctl(u64 req, u8 *a) {
 	const struct BootInfo *bi = K->boot_info();
 	if (req >= 0x5301 && req <= 0x5303) return min_ioctl(req);
+	if (req == 0x5304) { hur = cur; hur_tid = th[cur].tid; hur_back = 0; return 1; }
 	if (req == 0x4600) { u32 *v = (u32 *)a; zero(v, 160); v[0] = v[2] = bi->width; v[1] = v[3] = bi->height; v[6] = bi->bpp; v[8] = 16; v[9] = 8; v[11] = 8; v[12] = 8; v[14] = 0; v[15] = 8; v[17] = 24; return 0; }
 	if (req == 0x4602) { zero(a, 80); move(a, "Sistema IA", 10); *(u64 *)(a + 16) = bi->framebuffer; *(u32 *)(a + 24) = bi->pitch * bi->height; *(u32 *)(a + 36) = 2; *(u32 *)(a + 48) = bi->pitch; return 0; }
 	if (req == 0x4601 || req == 0x4606 || req == 0x4611) return 0;
@@ -1656,7 +1680,7 @@ void lx_irq(struct Ctx *c) {
 	lx_callvec(c->vec); idle_run = 0;
 	__asm__ volatile("sti");
 	escape_check();
-	if (nlive > 1 && lx_ticks() - th[cur].t0 >= 10) th_yield();
+	if (nlive > 1 && (hur_due() || lx_ticks() - th[cur].t0 >= 10)) th_yield();
 	int h = th[cur].pend ? sig_pick(c) : 0;
 	__asm__ volatile("cli");
 	if (lx_xsa && !h) __asm__ volatile("xrstor64 (%0)" :: "r"(lx_xsa), "a"(-1), "d"(-1) : "memory");
@@ -1801,7 +1825,7 @@ i64 lx_sys(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 }
 static i64 lx_sys2(i64 nr, i64 a1, i64 a2, i64 a3, i64 a4, i64 a5, i64 a6) {
 	escape_check(); st_calls++; idle_run = 0;
-	if (nlive > 1 && lx_ticks() - th[cur].t0 >= 10) th_yield();   /* 10 ms running: the others' turn */
+	if (nlive > 1 && (hur_due() || lx_ticks() - th[cur].t0 >= 10)) th_yield();   /* 10 ms running: the others' turn */
 	switch (nr) {
 	case 0: return sys_read((int)a1, (u8 *)a2, (u64)a3);
 	case 1: return sys_write((int)a1, (const u8 *)a2, (u64)a3);
@@ -2242,7 +2266,7 @@ __attribute__((minsize)) u64 mod_main(const struct Kapi *k, const char *args) {
 	return r;
 }
 static u64 run_main(const struct Kapi *k, const char *args) {
-	K = k; quiet = 0; qn = 0; tsc_start(); nreg = 0; zero(ofd, sizeof ofd); zero(pr, sizeof pr); zero(pp, sizeof pp); pr[0].used = 1; pr[0].pid = 1; pr[0].nth = 1; set_proc(0); zero(told, sizeof told); line_n = line_at = 0; exit_code = 0; zero(th, sizeof th); cur = 0; nlive = 1; last_tid = 1;
+	K = k; quiet = 0; qn = 0; hur_tid = hur_back = 0; keep_t0 = 0; tsc_start(); nreg = 0; zero(ofd, sizeof ofd); zero(pr, sizeof pr); zero(pp, sizeof pp); pr[0].used = 1; pr[0].pid = 1; pr[0].nth = 1; set_proc(0); zero(told, sizeof told); line_n = line_at = 0; exit_code = 0; zero(th, sizeof th); cur = 0; nlive = 1; last_tid = 1;
 	while (*args == ' ') args++;
 	/* ">ARCHIVO" and then "!SEGUNDOS": a quiet run (see quiet). */
 	u64 qsecs = 5;

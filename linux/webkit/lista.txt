@@ -1,4 +1,4 @@
-C:\Users\User\Desktop\imagen systemai\trabajo_fuentes\linux\webkit\wk=wk5
+C:\Users\User\Desktop\imagen systemai\trabajo_fuentes\linux\webkit\wk=wk7
 C:\Users\User\herramientas_systemai\musl\sysroot\lib\libc.so=lib/ld-musl-x86_64.so.1
 C:\Users\User\herramientas_systemai\musl\sysroot\lib\libc.so=lib/libc.musl-x86_64.so.1
 C:\Users\User\herramientas_systemai\webkit\raiz\usr\lib\gstreamer-1.0\libgstvideofilter.so=usr/lib/gstreamer-1.0/libgstvideofilter.so

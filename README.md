@@ -15,6 +15,7 @@ Sistema operativo propio para PC x86-64: núcleo en ensamblador, módulos en C e
 - **IA que ve imágenes:** practica sola, comparando lo que describe con descripciones correctas, y prueba reglas propias para mejorar. Está en pruebas.
 - **IA de programación:** nivel 14 de ejercicios de QBASIC, y recuerda entre reinicios los que no le han salido.
 - **Navegador:** cambios en el sonido, el vídeo, el teclado y el botón de minimizar.
+- **Navegador, puntero y barra:** el puntero se mueve con fluidez aunque la página esté trabajando, y ya no sale repetida la barra de desplazamiento.
 
 ## Nuevo hito: ya funciona en dos PC (22 de diciembre de 2026)
 

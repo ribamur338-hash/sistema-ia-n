@@ -63,7 +63,7 @@ static const char lama_module[10][12][10] = {
  * para las lamas"): the screen is cleared, the module runs, and a key or a click comes back to the lamas. */
 static const char lama_args[10][12][48] = {
 	{"ventana lama", "investigacion lama", "autonomo lama", "voz", "iaestado", "ventana", "ventana", "entrenar"},
-	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk5 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama", "lama"},
+	{"lama", "lama", "lama", "almacen"}, {"lama", "lama", "wk7 https://html.duckduckgo.com/html/"}, {"programas", "lama", "lama", "lama", "lama", "lama", "lama"},
 	{"", "lama"},
 	{"info", "dispositivos", "personalizar", "control", "!"},
 	{"lama", "red", "seguridad", "wifi", "tarjeta", "lama", "lama"}, {"", "lama", "lama", "controles"}, {"lama", "lama", "lama", "lama", "lama"},

@@ -154,7 +154,7 @@ static u32 order_in(const char *t, const struct Orden *T, u32 many, int exact) {
 static const struct Prog { char n[20], word[10], args[42], dicho[28]; } PROG[] = {
 	{"calculadora", "calc", "lama", "la calculadora"}, {"editor de texto", "editor", "lama", "el editor de texto"}, {"editor", "editor", "lama", "el editor de texto"},
 	{"hoja de calculo", "hoja", "lama", "la hoja de cálculo"}, {"hoja", "hoja", "lama", "la hoja de cálculo"}, {"agenda", "agenda", "lama", "la agenda"}, {"lector de libros", "libro", "lama", "el lector de libros"},
-	{"navegador", "linux", "wk5 https://html.duckduckgo.com/html/", "el navegador"}, {"internet", "linux", "wk5 https://html.duckduckgo.com/html/", "el navegador"},
+	{"navegador", "linux", "wk7 https://html.duckduckgo.com/html/", "el navegador"}, {"internet", "linux", "wk7 https://html.duckduckgo.com/html/", "el navegador"},
 	{"explorador", "archivos", "lama", "el explorador de archivos"}, {"archivos", "archivos", "lama", "el explorador de archivos"}, {"imagenes", "imagenes", "", "las imágenes"}, {"fotos", "imagenes", "", "las imágenes"},
 	{"videos", "video", "lama", "los vídeos"}, {"video", "video", "lama", "los vídeos"}, {"musica", "audio", "lama", "la música"}, {"audio", "audio", "lama", "la música"}, {"sonido", "audio", "control", "los ajustes de sonido"},
 	{"herramientas", "herram", "lama", "las herramientas"}, {"qbasic", "qbasic", "lama", "Cu Béisic"}, {"basic", "qbasic", "lama", "Cu Béisic"}, {"damas", "damas", "lama", "las damas"}, {"ajedrez", "ajedrez", "lama", "el ajedrez"},

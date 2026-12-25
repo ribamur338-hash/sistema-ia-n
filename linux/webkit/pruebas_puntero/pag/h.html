@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset=utf-8><title>pesada</title></head><body style="margin:0"><canvas id=k width=1200 height=700></canvas><p id=p></p><script>
+var c=document.getElementById('k').getContext('2d'),i=0;function d(){i++;var g=c.createLinearGradient(0,0,1200,700);g.addColorStop(0,'hsl('+i*7%360+',80%,60%)');g.addColorStop(1,'hsl('+(i*7+180)%360+',80%,60%)');c.fillStyle=g;c.fillRect(0,0,1200,700);requestAnimationFrame(d)}d();
+setInterval(function(){var t=Date.now(),x=0;while(Date.now()-t<120)x+=Math.sqrt(x+1);document.getElementById('p').textContent=x},200);
+var b=new Blob(['setInterval(function(){var t=Date.now(),x=0;while(Date.now()-t<60)x+=Math.sqrt(x+1)},70)']);for(var j=0;j<4;j++)new Worker(URL.createObjectURL(b));
+</script></body></html>

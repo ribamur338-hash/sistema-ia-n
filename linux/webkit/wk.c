@@ -6,6 +6,9 @@
  * WebKit draws with Mesa on the processor (wl_shm buffers through WPEBackend-fdo); every frame is copied
  * to /dev/fb0. Keyboard and mouse come from /dev/systemai-teclado and /dev/systemai-raton.
  * The library declarations are written here (Alpine's -dev packages are not downloaded). */
+#ifndef NOMBRE
+#define NOMBRE "wk7"   /* its name on the data disk */
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -15,6 +18,7 @@
 #include <unistd.h>
 #include <sys/mman.h>
 #include <sys/ioctl.h>
+#include <pthread.h>
 /* linux/fb.h (not in this sysroot) */
 #define FBIOGET_VSCREENINFO 0x4600
 #define FBIOGET_FSCREENINFO 0x4602
@@ -127,7 +131,7 @@ static uint8_t *fb, *fb_scr, *fb_ram; static int fbf = -1, can_min, away; static
 static uint32_t now_ms(void) { static uint32_t t; return t += 10; }
 
 /* The mouse pointer, drawn over the page: the page under it is kept in shadow (the last frame) to put back. */
-static uint32_t *shadow; static int cur_x = -100, cur_y = -100;
+static uint32_t *shadow; static volatile int cur_x = -100, cur_y = -100;
 #define BAR 34   /* the address bar's height: the page is drawn under it */
 static const char *arrow[] = { "X", "XX", "X.X", "X..X", "X...X", "X....X", "X.....X", "X......X", "X.......X", "X........X", "X.........X",
 	"X......XXXX", "X...X..X", "X..XX..X", "X.X  X..X", "XX   X..X", "X     X..X", "      X..X", "       XX" };
@@ -142,6 +146,36 @@ static void cursor_put(int x, int y, int draw)
 	}
 }
 static void cursor_move(int x, int y) { cursor_put(cur_x, cur_y, 0); cur_x = x; cur_y = y; cursor_put(x, y, 1); }
+/* The pointer has its own thread (2026-12-25, user: "a saltos"): it moved in tick, on the thread that also copies each
+ * frame and attends the load, and stood still meanwhile. LINUX.MOD lets this thread go first (ioctl 0x5304). It never waits
+ * for the others: who has drawn over the pointer puts it back with cursor_show, which looks if it moved meanwhile. */
+static void cursor_show(void)
+{
+	for (;;) { int x = cur_x, y = cur_y; cursor_put(x, y, 1); if (x == cur_x && y == cur_y) return; cursor_put(x, y, 0); }
+}
+static int ptr_on, ptr_fd = -1;
+#ifdef MIDE   /* only for tests: how long the pointer goes without being looked at */
+#include <time.h>
+static void mide(void)
+{
+	static long last, from; static int n, g50, g100, g200; static long mx1; struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); long ms = t.tv_sec * 1000 + t.tv_nsec / 1000000;
+	if (last) { long g = ms - last; n++; if (g > mx1) mx1 = g; g50 += g > 50; g100 += g > 100; g200 += g > 200; } else from = ms;
+	last = ms; if (ms - from >= 5000) { printf("[wk: puntero %d miradas, >50 ms %d, >100 %d, >200 %d, max %ld]\n", n, g50, g100, g200, mx1); fflush(stdout); from = ms; n = g50 = g100 = g200 = 0; mx1 = 0; }
+}
+#else
+#define mide()
+#endif
+static void *ptr_run(void *a)
+{
+	(void)a; ioctl(fbf, 0x5304, 0);
+	for (;;) {
+		usleep(8000); mide(); int32_t m[5] = {0};
+		if (away || read(ptr_fd, m, sizeof m) < 16) continue;
+		int x = m[0] < 0 ? 0 : m[0] >= (int)fbw ? (int)fbw - 1 : m[0], y = m[1] < 0 ? 0 : m[1] >= (int)fbh ? (int)fbh - 1 : m[1];
+		if (m[3] && (x != cur_x || y != cur_y)) cursor_move(x, y);
+	}
+	return 0;
+}
 static void on_shm(void *data, struct wpe_fdo_shm_exported_buffer *buf)
 {
 	(void)data;
@@ -152,8 +186,21 @@ static void on_shm(void *data, struct wpe_fdo_shm_exported_buffer *buf)
 	int32_t st = wl_shm_buffer_get_stride(b), w = wl_shm_buffer_get_width(b), h = wl_shm_buffer_get_height(b);
 	if (fb && fbbpp == 32) {
 		uint32_t cw = (uint32_t)w < fbw ? (uint32_t)w : fbw, ch = (uint32_t)h < fbh - BAR ? (uint32_t)h : fbh - BAR;
-		for (uint32_t y = 0; y < ch; y++) { memcpy(fb + (y + BAR) * fbstride, src + y * st, cw * 4); if (shadow) memcpy(shadow + (y + BAR) * fbw, src + y * st, cw * 4); }
-		cursor_put(cur_x, cur_y, 1);
+		/* Only what changed goes to the screen, which is slow to write (2026-12-25); all of it now and then, in case
+		 * something else was drawn there. */
+		static uint32_t turn; int all = !shadow || turn++ % 64 == 0, over = 0;
+		for (uint32_t y = 0; y < ch; y++) {
+			const uint32_t *s = (const uint32_t *)(src + y * st); uint32_t *k = shadow ? shadow + (y + BAR) * fbw : 0; uint32_t a = 0, z = cw;
+			if (!all) {
+				if (!memcmp(s, k, cw * 4)) { if (over && (int)(y + BAR) > cur_y + 18) { cursor_show(); over = 0; } continue; }
+				while (s[a] == k[a]) a++; while (s[z - 1] == k[z - 1]) z--;
+			}
+			if (k) memcpy(k + a, s + a, (z - a) * 4);
+			memcpy(fb + (y + BAR) * fbstride + a * 4, s + a, (z - a) * 4);
+			if ((int)(y + BAR) >= cur_y && (int)(y + BAR) <= cur_y + 18) over = 1;
+			if (over && (int)(y + BAR) >= cur_y + 18) { cursor_show(); over = 0; }
+		}
+		cursor_show();
 	}
 	wl_shm_buffer_end_access(b);
 	wpe_view_backend_exportable_fdo_dispatch_release_shm_exported_buffer(exp_fdo, buf);
@@ -242,7 +289,7 @@ static void bar_draw(void)
 	cairo_move_to(c, fbw - 23, 11); cairo_line_to(c, fbw - 11, 23); cairo_move_to(c, fbw - 11, 11); cairo_line_to(c, fbw - 23, 23); cairo_stroke(c);
 	cairo_destroy(c); cairo_surface_flush(sf); cairo_surface_destroy(sf);
 	for (int y = 0; y < BAR && y < (int)fbh; y++) memcpy(fb + y * fbstride, shadow + y * fbw, fbw * 4);
-	if (cur_y < BAR) cursor_put(cur_x, cur_y, 1);
+	if (cur_y < BAR) cursor_show();
 }
 /* ---- The scroll bar (2026-12-16): on the right, from the page's own scroll (asked by JS every half second);
  * a click above or below the thumb moves a page, the thumb can be dragged. ---- */
@@ -258,7 +305,7 @@ static void sb_draw(void)
 		uint32_t c = x == x0 ? 0xc8c8c8 : 0xececec;
 		if (y >= ty && y < ty + th && x >= x0 + 3 && x < (int)fbw - 3 && sb_h > sb_v) c = sb_drag ? 0x606060 : 0x909090;
 		shadow[y * fbw + x] = c; ((uint32_t *)(fb + y * fbstride))[x] = c; }
-	if (cur_x > x0 - 20) cursor_put(cur_x, cur_y, 1);
+	if (cur_x > x0 - 20) cursor_show();
 }
 static void sb_js(void *src, void *res, gpointer d)
 {
@@ -270,7 +317,19 @@ static void sb_js(void *src, void *res, gpointer d)
 static void sb_ask(void)
 {
 	if (sb_asking || !gview) return; sb_asking = 1;
-	webkit_web_view_evaluate_javascript(gview, "var d=document.scrollingElement||document.documentElement;(d?d.scrollTop:0)+' '+(d?d.scrollHeight:1)+' '+innerHeight", -1, 0, 0, 0, sb_js, 0);
+	webkit_web_view_evaluate_javascript(gview, "var d=document.scrollingElement||document.documentElement,h=document.documentElement;"
+		"if(h&&innerWidth>h.clientWidth&&!h.hasAttribute('data-wk-barra')&&getComputedStyle(h).overflowY=='visible')h.setAttribute('data-wk-barra','');(d?d.scrollTop:0)+' '+(d?d.scrollHeight:1)+' '+innerHeight", -1, 0, 0, 0, sb_js, 0);
+}
+/* The engine painted its own bar beside ours (2026-12-25, user: "duplica la barra"): the page's upright one is hidden,
+ * in the top frame only; the level one, which ours is not, and a box that scrolls inside the page keep theirs. A page that
+ * styles the body's bar gives it to the window: sb_ask marks it. */
+void *webkit_web_view_get_user_content_manager(WebKitWebView *); void webkit_user_content_manager_add_style_sheet(void *, void *);
+void *webkit_user_style_sheet_new(const char *, int, int, const char *const *, const char *const *);
+static void sb_only(WebKitWebView *v)
+{
+	webkit_user_content_manager_add_style_sheet(webkit_web_view_get_user_content_manager(v), webkit_user_style_sheet_new(
+		"html::-webkit-scrollbar,html[data-wk-barra] body::-webkit-scrollbar{width:0!important;height:12px;background:#ececec}"
+		"html::-webkit-scrollbar-thumb:horizontal{background:#909090;border-radius:4px}", 1, 0, 0, 0));
 }
 static gboolean sb_tick(gpointer d) { (void)d; sb_ask(); return 1; }
 static void sb_run(const char *js) { if (gview) webkit_web_view_evaluate_javascript(gview, js, -1, 0, 0, 0, 0, 0); }
@@ -422,7 +481,7 @@ static gboolean tick(gpointer d)
 		int py = y < BAR ? 0 : y - BAR;
 		struct wpe_input_pointer_event e = { wpe_input_pointer_event_type_motion, now_ms(), x, py, 0, 0, (uint32_t)mods };
 		int on_sb = x >= (int)fbw - SB && y >= BAR;
-		if (x != mx || y != my) { mx = x; my = y; if (sb_drag) sb_to(y); else if ((y >= BAR && !on_sb) || page_btn) wpe_view_backend_dispatch_pointer_event(vb, &e); cursor_move(x, y); }
+		if (x != mx || y != my) { mx = x; my = y; if (sb_drag) sb_to(y); else if ((y >= BAR && !on_sb) || page_btn) wpe_view_backend_dispatch_pointer_event(vb, &e); if (!ptr_on) cursor_move(x, y); }
 		int nb = m[2] & 7;
 		if (sb_drag && !(nb & 1)) { sb_drag = 0; sb_draw(); sb_ask(); }
 		for (int j = 0; j < 3; j++) if ((nb ^ mbtn) & (1 << j)) {
@@ -468,14 +527,14 @@ int main(int argc, char **argv)
 	 * first run sets it and starts itself again. "-d" in front: Wayland and EGL messages too. */
 	if (!getenv("GIGACAGE_ENABLED")) {
 #ifdef PRUEBA   /* only for tests (minimiza.py): the lama opens this page, playing without a click */
-		static char *pa[] = { "wk5", PRUEBA, 0 }; argv = pa; argc = 2; setenv("WKRED", "1", 1); setenv("WKSUENA", "1", 1);
+		static char *pa[] = { NOMBRE, PRUEBA, 0 }; argv = pa; argc = 2; setenv("WKRED", "1", 1); setenv("WKSUENA", "1", 1);
 #endif
 		setenv("GIGACAGE_ENABLED", "0", 1); setenv("Malloc", "1", 1);   /* bmalloc fails on LINUX.MOD (InitializeWebProcess arrived invalid): the system malloc */ setenv("NO_AT_BRIDGE", "1", 1); setenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1", 1);
 		setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1); setenv("GALLIUM_DRIVER", "llvmpipe", 1); setenv("HOME", "/wk", 1); setenv("LANG", "es_ES.UTF-8", 1); setenv("LANGUAGE", "es", 1);
 		setenv("GST_PLUGIN_SYSTEM_PATH_1_0", "/usr/lib/gstreamer-1.0", 1); setenv("GST_REGISTRY_FORK", "no", 1); setenv("GST_REGISTRY", "/wk/.cache/gst.bin", 1);
 		if (argc > 1 && !strcmp(argv[1], "-d")) { setenv("WAYLAND_DEBUG", "1", 1); setenv("EGL_LOG_LEVEL", "debug", 1); setenv("G_MESSAGES_DEBUG", "all", 1); setenv("WEBKIT_DEBUG", "all", 1); }
 		screen_start();
-		execv("/wk5", argv);   /* 2026-12-23: wk5, as the data disk keeps the earlier ones */
+		execv("/" NOMBRE, argv);   /* 2026-12-25: wk7, as the data disk keeps the earlier ones */
 		fprintf(stderr, "[wk: execv falla]\n"); return 1;
 	}
 	if (argc > 1 && !strcmp(argv[1], "-d")) { argv++; argc--; }
@@ -503,10 +562,12 @@ int main(int argc, char **argv)
 	g_signal_connect_data(view, "load-failed", (void (*)(void))on_fail, 0, 0, 0);
 	g_signal_connect_data(view, "notify::uri", (void (*)(void))on_uri, 0, 0, 0);
 	if (getenv("WKRED")) { g_signal_connect_data(view, "resource-load-started", (void (*)(void))on_res, 0, 0, 0); red_view = view; g_timeout_add(10000, red_ping, 0); }
-	gview = view; set_shown(url);
+	sb_only(view); gview = view; set_shown(url);
 	webkit_web_view_load_uri(view, url);
 	kbd = open("/dev/systemai-teclado", O_RDONLY | O_NONBLOCK);
 	mouse = open("/dev/systemai-raton", O_RDONLY | O_NONBLOCK);
+	{ pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 65536); ptr_fd = open("/dev/systemai-raton", O_RDONLY | O_NONBLOCK);
+		ptr_on = ptr_fd >= 0 && fb && shadow && !pthread_create(&t, &at, ptr_run, 0); }
 	g_timeout_add(15, tick, 0);
 	g_timeout_add(500, sb_tick, 0); sb_draw();
 	g_main_loop_run(g_main_loop_new(0, 0));
